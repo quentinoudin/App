@@ -1,0 +1,9 @@
+{
+  "name": "Canettothèque",
+  "short_name": "Canettes",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f3ef",
+  "theme_color": "#b3121f",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
