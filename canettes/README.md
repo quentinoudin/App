@@ -8,6 +8,32 @@ Application web, pensée pour le téléphone, pour cataloguer une collection de 
 4. Si la canette ressemble à une canette déjà en collection, l'app la propose : un bouton « +1 exemplaire » évite les doublons.
 5. La galerie permet de chercher et de filtrer (collection, série, pays, goût…), et le bouton **Excel** exporte toute la collection, avec un onglet « Séries » qui liste les **numéros manquants** de chaque série.
 
+## Comparer les modèles d'IA (`/tester`)
+
+Accessible avec le bouton 🧪 de la galerie. Pour chaque canette de test :
+1. on envoie les photos, et tous les modèles cochés les analysent en même temps ;
+2. une colonne **Référence** est pré-remplie par vote des modèles ; on la corrige pour qu'elle soit la bonne réponse, puis on valide ;
+3. chaque case est verte (juste) ou rouge (faux), avec le coût et le temps de chaque modèle.
+
+La page **Résultats** cumule les tests validés :
+- exactitude par modèle (champs clés et tous les champs) ;
+- coût par canette, et extrapolé à 5 000 canettes ;
+- simulation des combinaisons « modèle de base → expert », où l'expert ne reprend que les fiches douteuses ;
+- carte des champs où chaque modèle se trompe.
+
+Modèles proposés (identifiants et prix dans `lib/models.ts`) : Claude Haiku / Sonnet / Opus 5.5, Gemini Flash-Lite / Flash, Qwen3-VL Flash / Plus, DeepSeek Flash (expérimental). Un modèle n'apparaît que si la clé de son fournisseur est configurée :
+
+| Fournisseur | Variable | Où obtenir la clé |
+|---|---|---|
+| Anthropic (Claude) | `ANTHROPIC_API_KEY` | console.anthropic.com |
+| Google (Gemini) | `GEMINI_API_KEY` | aistudio.google.com/apikey |
+| Alibaba (Qwen) | `DASHSCOPE_API_KEY` | Model Studio, région internationale |
+| DeepSeek | `DEEPSEEK_API_KEY` | platform.deepseek.com |
+
+Si un fournisseur répond « modèle inconnu », son identifiant a changé : corrige-le dans `lib/models.ts`, ou par la variable indiquée (`GEMINI_FLASH_LITE_MODEL`, `QWEN_VL_PLUS_MODEL`…).
+
+Une fois le choix fait, `MODELE_BASE` (par exemple `claude-haiku-5-5`) règle le modèle utilisé pour analyser les canettes de la collection.
+
 ## Lancer en local
 
 Il faut Node.js 22 ou plus récent.
@@ -15,7 +41,7 @@ Il faut Node.js 22 ou plus récent.
 ```bash
 cd canettes
 npm install
-cp .env.example .env.local   # puis renseigner ANTHROPIC_API_KEY et APP_PASSWORD
+cp .env.example .env.local   # puis renseigner au moins une clé API et APP_PASSWORD
 npm run dev                  # http://localhost:3000
 ```
 
@@ -28,8 +54,9 @@ Attention : la caméra et la lecture du code-barres ne marchent qu'en **HTTPS**,
 
 | Variable | Rôle |
 |---|---|
-| `ANTHROPIC_API_KEY` | Clé API Anthropic (console.anthropic.com), obligatoire pour l'analyse |
-| `CLAUDE_MODEL` | Modèle utilisé (par défaut `claude-opus-5-5`, voir « Coût » plus bas) |
+| `ANTHROPIC_API_KEY` | Clé API Anthropic (console.anthropic.com), pour les modèles Claude |
+| `MODELE_BASE` | Modèle utilisé pour analyser les canettes (identifiant de `lib/models.ts`, par défaut `claude-opus-5-5`) |
+| `GEMINI_API_KEY`, `DASHSCOPE_API_KEY`, `DEEPSEEK_API_KEY` | Clés des autres fournisseurs, pour le comparatif |
 | `APP_PASSWORD` | Mot de passe demandé par le navigateur ; à définir dès que l'app est en ligne |
 | `DATA_DIR` | Dossier de la base SQLite et des photos (par défaut `./data`) |
 | `PUBLIC_URL` | Adresse du site, pour mettre un lien vers chaque fiche dans l'export Excel |
@@ -59,7 +86,7 @@ Sur le téléphone, ouvrir le site puis faire « Ajouter à l'écran d'accueil �
 
 Ordre de grandeur pour une canette avec 6 photos : environ 13 000 jetons en entrée et 1 000 à 3 000 en sortie. Avec les tarifs publics actuels, cela donne à peu près :
 
-| Modèle (`CLAUDE_MODEL`) | Par canette | Pour 5 000 canettes |
+| Modèle (`MODELE_BASE`) | Par canette | Pour 5 000 canettes |
 |---|---|---|
 | `claude-opus-5-5` (par défaut, le plus précis) | ~0,10 $ | ~500 $ |
 | `claude-sonnet-5-5` | ~0,05 $ | ~250 $ |

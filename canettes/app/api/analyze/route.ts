@@ -1,5 +1,6 @@
 import { findSimilar, vocabulary } from "@/lib/db";
-import { ExtractionError, extractFromImages } from "@/lib/extract";
+import { ExtractionError, runModel } from "@/lib/extract";
+import { baseModel } from "@/lib/models";
 import { mediaUrl, saveDraft } from "@/lib/storage";
 
 export const runtime = "nodejs";
@@ -27,7 +28,8 @@ export async function POST(req: Request) {
   const photoUrls = photos.map((p) => ({ file: mediaUrl(p.file), thumb: mediaUrl(p.thumb) }));
 
   try {
-    const extraction = await extractFromImages(
+    const { extraction } = await runModel(
+      baseModel(),
       images.map((img) => ({ base64: img.full.toString("base64"), mediaType: "image/jpeg" as const })),
       vocabulary(),
       barcode,

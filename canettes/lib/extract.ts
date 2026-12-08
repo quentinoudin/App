@@ -1,16 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { GoogleGenAI } from "@google/genai";
+import OpenAI from "openai";
+import { z } from "zod";
+import { ModelDef, PROVIDER_KEYS, apiModelName, costUsd } from "./models";
 import { Extraction, ExtractionSchema } from "./schema";
 
-export const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
-
-// Relance automatique sur un modèle de secours si un filtre de sécurité refuse
-// la requête. Non disponible sur les modèles Haiku.
-const FALLBACK = MODEL.includes("haiku")
-  ? {}
-  : { betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const };
-
-const SYSTEM_PROMPT = `Tu es un expert des canettes Coca-Cola de collection (toutes marques Coca-Cola : Coke, Diet Coke, Coca-Cola Zero, Light, Life, etc.), dans le monde entier et à toutes les époques.
+export const SYSTEM_PROMPT = `Tu es un expert des canettes Coca-Cola de collection (toutes marques Coca-Cola : Coke, Diet Coke, Coca-Cola Zero, Light, Life, etc.), dans le monde entier et à toutes les époques.
 
 On te montre plusieurs photos d'UNE SEULE canette (différents angles, dessus, dessous). Remplis la fiche de cette canette.
 
@@ -29,9 +25,17 @@ export type Vocabulary = { collections: string[]; series: string[]; gouts: strin
 
 export type ImageInput = { base64: string; mediaType: "image/jpeg" | "image/png" | "image/webp" };
 
+export type RunResult = {
+  extraction: Extraction;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  durationMs: number;
+};
+
 export class ExtractionError extends Error {}
 
-function vocabularyText(v: Vocabulary, barcode: string | null): string {
+export function vocabularyText(v: Vocabulary, barcode: string | null): string {
   const list = (label: string, items: string[]) =>
     `${label} : ${items.length ? items.slice(0, 300).join(" | ") : "(aucun pour l'instant)"}`;
   const lines = [
@@ -41,25 +45,59 @@ function vocabularyText(v: Vocabulary, barcode: string | null): string {
     list("Goûts", v.gouts),
     list("Pays", v.pays),
   ];
-  if (barcode) {
-    lines.push(`\nCode-barres lu automatiquement par le téléphone (fiable) : ${barcode}`);
-  }
+  if (barcode) lines.push(`\nCode-barres lu automatiquement par le téléphone (fiable) : ${barcode}`);
   lines.push("\nRemplis la fiche de cette canette.");
   return lines.join("\n");
 }
 
-let client: Anthropic | null = null;
-
-export async function extractFromImages(
+/** Analyse les photos avec le modèle demandé et renvoie la fiche, les jetons consommés et le coût. */
+export async function runModel(
+  model: ModelDef,
   images: ImageInput[],
   vocab: Vocabulary,
   barcode: string | null,
-): Promise<Extraction> {
-  if (process.env.AI_MOCK === "1") return mockExtraction(barcode);
+): Promise<RunResult> {
   if (!images.length) throw new ExtractionError("Aucune photo reçue.");
+  const start = Date.now();
+  let r: { extraction: Extraction; inputTokens: number; outputTokens: number };
 
-  client ??= new Anthropic();
+  if (process.env.AI_MOCK === "1") {
+    r = await mockRun(model, barcode);
+  } else {
+    const key = process.env[PROVIDER_KEYS[model.provider].env];
+    if (!key) throw new ExtractionError(`Clé ${PROVIDER_KEYS[model.provider].env} manquante.`);
+    const prompt = vocabularyText(vocab, barcode);
+    switch (model.provider) {
+      case "anthropic":
+        r = await runAnthropic(model, images, prompt);
+        break;
+      case "gemini":
+        r = await runGemini(model, images, prompt, key);
+        break;
+      case "qwen":
+        r = await runOpenAICompatible(model, images, prompt, key, process.env.DASHSCOPE_BASE_URL ?? "https://dashscope-intl.aliyuncs.com/compatible-mode/v1");
+        break;
+      case "deepseek":
+        r = await runOpenAICompatible(model, images, prompt, key, process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com");
+        break;
+    }
+  }
 
+  return {
+    extraction: cleanExtraction(r.extraction),
+    inputTokens: r.inputTokens,
+    outputTokens: r.outputTokens,
+    costUsd: costUsd(model, r.inputTokens, r.outputTokens),
+    durationMs: Date.now() - start,
+  };
+}
+
+// ---------------------------------------------------------------- Claude
+
+let anthropic: Anthropic | null = null;
+
+async function runAnthropic(model: ModelDef, images: ImageInput[], prompt: string) {
+  anthropic ??= new Anthropic();
   const content: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map(
       (img): Anthropic.Beta.BetaImageBlockParam => ({
@@ -67,39 +105,128 @@ export async function extractFromImages(
         source: { type: "base64", media_type: img.mediaType, data: img.base64 },
       }),
     ),
-    { type: "text", text: vocabularyText(vocab, barcode) },
+    { type: "text", text: prompt },
   ];
+  // Relance automatique sur un modèle de secours si un filtre de sécurité
+  // refuse la requête (non disponible sur Haiku).
+  const fallback = model.apiModel.includes("haiku")
+    ? {}
+    : { betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const };
 
   let response;
   try {
-    response = await client.beta.messages.parse({
-      model: MODEL,
+    response = await anthropic.beta.messages.parse({
+      model: apiModelName(model),
       max_tokens: 16000,
-      ...FALLBACK,
+      ...fallback,
       system: SYSTEM_PROMPT,
       output_config: { effort: "medium", format: betaZodOutputFormat(ExtractionSchema) },
       messages: [{ role: "user", content }],
     });
   } catch (error) {
-    if (error instanceof Anthropic.AuthenticationError) {
-      throw new ExtractionError("Clé API Anthropic invalide ou manquante (ANTHROPIC_API_KEY).");
-    }
-    if (error instanceof Anthropic.RateLimitError) {
-      throw new ExtractionError("Trop de demandes d'un coup, réessaie dans une minute.");
-    }
-    if (error instanceof Anthropic.APIError) {
-      throw new ExtractionError(`Erreur de l'IA (${error.status ?? "réseau"}) : ${error.message}`);
-    }
+    if (error instanceof Anthropic.AuthenticationError) throw new ExtractionError("Clé API Anthropic invalide.");
+    if (error instanceof Anthropic.RateLimitError) throw new ExtractionError("Trop de demandes d'un coup, réessaie dans une minute.");
+    if (error instanceof Anthropic.APIError) throw new ExtractionError(`Erreur Claude (${error.status ?? "réseau"}) : ${error.message}`);
     throw error;
   }
+  if (response.stop_reason === "refusal") throw new ExtractionError("Le modèle a refusé d'analyser ces photos.");
+  if (response.stop_reason === "max_tokens" || !response.parsed_output) throw new ExtractionError("Réponse incomplète.");
+  return {
+    extraction: response.parsed_output,
+    inputTokens:
+      response.usage.input_tokens +
+      (response.usage.cache_read_input_tokens ?? 0) +
+      (response.usage.cache_creation_input_tokens ?? 0),
+    outputTokens: response.usage.output_tokens,
+  };
+}
 
-  if (response.stop_reason === "refusal") {
-    throw new ExtractionError("L'IA a refusé d'analyser ces photos. Remplis la fiche à la main.");
+// ---------------------------------------------------------------- Gemini
+
+const JSON_SCHEMA = z.toJSONSchema(ExtractionSchema, { target: "draft-2020-12" });
+
+async function runGemini(model: ModelDef, images: ImageInput[], prompt: string, apiKey: string) {
+  const ai = new GoogleGenAI({ apiKey });
+  let response;
+  try {
+    response = await ai.models.generateContent({
+      model: apiModelName(model),
+      contents: [
+        {
+          role: "user",
+          parts: [...images.map((img) => ({ inlineData: { mimeType: img.mediaType, data: img.base64 } })), { text: prompt }],
+        },
+      ],
+      config: {
+        systemInstruction: SYSTEM_PROMPT,
+        responseMimeType: "application/json",
+        responseJsonSchema: JSON_SCHEMA,
+      },
+    });
+  } catch (error) {
+    throw new ExtractionError(`Erreur Gemini : ${error instanceof Error ? error.message : String(error)}`);
   }
-  if (response.stop_reason === "max_tokens" || !response.parsed_output) {
-    throw new ExtractionError("Réponse de l'IA incomplète, réessaie.");
+  const u = response.usageMetadata;
+  return {
+    extraction: parseJson(response.text ?? ""),
+    inputTokens: u?.promptTokenCount ?? 0,
+    // Les jetons de réflexion sont facturés comme de la sortie.
+    outputTokens: (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0),
+  };
+}
+
+// ------------------------------------------- Qwen / DeepSeek (API compatible OpenAI)
+
+async function runOpenAICompatible(model: ModelDef, images: ImageInput[], prompt: string, apiKey: string, baseURL: string) {
+  const client = new OpenAI({ apiKey, baseURL });
+  let response;
+  try {
+    response = await client.chat.completions.create({
+      model: apiModelName(model),
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "system",
+          content: `${SYSTEM_PROMPT}\n\nRéponds UNIQUEMENT avec un objet JSON valide qui respecte ce schéma JSON :\n${JSON.stringify(JSON_SCHEMA)}`,
+        },
+        {
+          role: "user",
+          content: [
+            ...images.map((img) => ({
+              type: "image_url" as const,
+              image_url: { url: `data:${img.mediaType};base64,${img.base64}` },
+            })),
+            { type: "text" as const, text: prompt },
+          ],
+        },
+      ],
+    });
+  } catch (error) {
+    const status = error instanceof OpenAI.APIError ? ` (${error.status})` : "";
+    throw new ExtractionError(`Erreur ${model.label}${status} : ${error instanceof Error ? error.message : String(error)}`);
   }
-  return cleanExtraction(response.parsed_output);
+  return {
+    extraction: parseJson(response.choices[0]?.message?.content ?? ""),
+    inputTokens: response.usage?.prompt_tokens ?? 0,
+    outputTokens: response.usage?.completion_tokens ?? 0,
+  };
+}
+
+/** Lit la réponse JSON d'un modèle et vérifie qu'elle respecte la fiche. */
+export function parseJson(text: string): Extraction {
+  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  let data: unknown;
+  try {
+    data = JSON.parse(cleaned);
+  } catch {
+    throw new ExtractionError("Le modèle n'a pas renvoyé de JSON valide.");
+  }
+  const parsed = ExtractionSchema.safeParse(data);
+  if (!parsed.success) {
+    const champs = [...new Set(parsed.error.issues.map((i) => String(i.path[0] ?? "?")))].join(", ");
+    throw new ExtractionError(`Fiche mal formée (champs : ${champs}).`);
+  }
+  return parsed.data;
 }
 
 /** Petites normalisations que le schéma ne peut pas imposer. */
@@ -118,9 +245,15 @@ export function cleanExtraction(x: Extraction): Extraction {
   };
 }
 
-/** Réponse factice pour tester l'interface sans clé API (AI_MOCK=1). */
-function mockExtraction(barcode: string | null): Extraction {
-  return {
+// ---------------------------------------------------------------- Simulation
+
+/**
+ * Réponse factice (AI_MOCK=1) pour tester l'interface sans clé API.
+ * Chaque modèle fait des « erreurs » différentes, pour voir le comparatif fonctionner.
+ */
+async function mockRun(model: ModelDef, barcode: string | null) {
+  await new Promise((r) => setTimeout(r, 300 + model.tier * 250));
+  const base: Extraction = {
     categorie: "Licence / divertissement",
     collection: "Marvel",
     serie: "Marvel Avengers 2019",
@@ -143,8 +276,18 @@ function mockExtraction(barcode: string | null): Extraction {
     code_barres: barcode ?? "5449000131805",
     texte_lu: "Coca-Cola zero sucres — Marvel Studios Avengers — 3/12",
     description: "Canette Coca-Cola Zero de la série Marvel Avengers 2019, à l'effigie d'Iron Man (n°3 sur 12).",
-    champs_incertains: ["annee_estimee", "date_peremption"],
-    confiance: 0.82,
-    remarques: "Prends aussi une photo du dessous pour lire la date de péremption.",
+    champs_incertains: [],
+    confiance: 0.9,
+    remarques: null,
+  };
+  const errors: Record<number, Partial<Extraction>> = {
+    1: { serie: "Avengers", numero_dans_serie: null, pays: "Belgique", code_pays: "BE", confiance: 0.55, champs_incertains: ["numero_dans_serie", "pays"] },
+    2: { numero_dans_serie: 8, confiance: 0.72, champs_incertains: ["numero_dans_serie"] },
+    3: { annee_estimee: 2020, confiance: 0.85 },
+  };
+  return {
+    extraction: { ...base, ...(errors[model.tier] ?? {}) },
+    inputTokens: 9000 + model.tier * 300,
+    outputTokens: 700 + model.tier * 400,
   };
 }

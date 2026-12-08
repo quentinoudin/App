@@ -82,3 +82,24 @@ function cleanupOldDrafts() {
     }
   }
 }
+
+/** Photos d'un test du comparatif de modèles. */
+export function saveBenchImages(caseId: number, images: UploadedImage[]): Photo[] {
+  const dir = path.join(MEDIA_DIR, "bench", String(caseId));
+  fs.mkdirSync(dir, { recursive: true });
+  return images.map((img, i) => {
+    fs.writeFileSync(path.join(dir, `${i}.jpg`), img.full);
+    fs.writeFileSync(path.join(dir, `${i}_t.jpg`), img.thumb);
+    return { file: `bench/${caseId}/${i}.jpg`, thumb: `bench/${caseId}/${i}_t.jpg` };
+  });
+}
+
+export function removeBenchMedia(caseId: number) {
+  fs.rmSync(path.join(MEDIA_DIR, "bench", String(caseId)), { recursive: true, force: true });
+}
+
+export function readMedia(rel: string): Buffer {
+  const abs = resolveMedia(rel);
+  if (!abs) throw new Error("Chemin invalide");
+  return fs.readFileSync(abs);
+}

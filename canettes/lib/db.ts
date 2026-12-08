@@ -48,6 +48,32 @@ function migrate(d: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_photos_can ON photos(can_id, position);
     CREATE INDEX IF NOT EXISTS idx_cans_collection ON cans(collection, serie);
     CREATE INDEX IF NOT EXISTS idx_cans_barcode ON cans(code_barres);
+
+    -- Comparatif de modèles d'IA
+    CREATE TABLE IF NOT EXISTS bench_cases (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      photos TEXT NOT NULL,
+      barcode TEXT,
+      reference TEXT,
+      verified INTEGER NOT NULL DEFAULT 0,
+      overrides TEXT NOT NULL DEFAULT '{}',
+      note TEXT
+    );
+    CREATE TABLE IF NOT EXISTS bench_runs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      case_id INTEGER NOT NULL REFERENCES bench_cases(id) ON DELETE CASCADE,
+      model_id TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      ok INTEGER NOT NULL,
+      error TEXT,
+      extraction TEXT,
+      input_tokens INTEGER NOT NULL DEFAULT 0,
+      output_tokens INTEGER NOT NULL DEFAULT 0,
+      cost_usd REAL NOT NULL DEFAULT 0,
+      duration_ms INTEGER NOT NULL DEFAULT 0,
+      UNIQUE (case_id, model_id)
+    );
   `);
 }
 

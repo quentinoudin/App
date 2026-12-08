@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { CanFields, EMPTY_MANUAL, Extraction } from "@/lib/schema";
 import { CanForm, Vocab } from "./CanForm";
-import { PreparedImage, detectBarcode, extractVideoFrames, prepareImage } from "./imageTools";
+import { PreparedImage, detectBarcode } from "./imageTools";
+import { PhotoPicker, photosFormData } from "./PhotoPicker";
 
 type Similar = {
   id: number;
@@ -79,50 +80,12 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
   const [step, setStep] = useState<Step>({ name: "capture" });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const photoInput = useRef<HTMLInputElement>(null);
-  const videoInput = useRef<HTMLInputElement>(null);
-  const galleryInput = useRef<HTMLInputElement>(null);
-
-  // Libère les aperçus en mémoire quand on quitte la page.
-  const imagesRef = useRef(images);
-  imagesRef.current = images;
-  useEffect(() => () => imagesRef.current.forEach((i) => URL.revokeObjectURL(i.preview)), []);
-
-  async function addFiles(files: FileList | null) {
-    if (!files?.length) return;
-    setError(null);
-    try {
-      const added: PreparedImage[] = [];
-      for (const file of Array.from(files)) {
-        if (file.type.startsWith("video/")) {
-          setBusy("Extraction des images de la vidéo…");
-          added.push(
-            ...(await extractVideoFrames(file, 6, (d, t) => setBusy(`Extraction des images de la vidéo… ${d}/${t}`))),
-          );
-        } else {
-          setBusy("Préparation des photos…");
-          added.push(await prepareImage(file));
-        }
-      }
-      setImages((prev) => [...prev, ...added].slice(0, 8));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Impossible de lire ce fichier.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function analyze() {
     setError(null);
     setStep({ name: "analyzing" });
     try {
-      const form = new FormData();
-      images.forEach((img, i) => {
-        form.append("photo", img.full, `${i}.jpg`);
-        form.append("thumb", img.thumb, `${i}_t.jpg`);
-      });
       const barcode = await detectBarcode(images.map((i) => i.full));
-      if (barcode) form.append("barcode", barcode);
+      const form = photosFormData(images, barcode);
 
       const res = await fetch("/api/analyze", { method: "POST", body: form });
       const data = (await res.json()) as AnalyzeResult | { error: string };
@@ -292,86 +255,17 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
   }
 
   return (
-    <div className="capture">
-      <p className="hint">
-        Prends <strong>4 à 6 photos</strong> : face, dos, les deux côtés, le dessus et <strong>le dessous</strong> (date).
-        Ou filme la canette en la faisant tourner lentement pendant 10 secondes.
-      </p>
-
-      <input
-        ref={photoInput}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        hidden
-        onChange={(e) => {
-          addFiles(e.target.files);
-          e.target.value = "";
-        }}
-      />
-      <input
-        ref={videoInput}
-        type="file"
-        accept="video/*"
-        capture="environment"
-        hidden
-        onChange={(e) => {
-          addFiles(e.target.files);
-          e.target.value = "";
-        }}
-      />
-      <input
-        ref={galleryInput}
-        type="file"
-        accept="image/*,video/*"
-        multiple
-        hidden
-        data-testid="gallery-input"
-        onChange={(e) => {
-          addFiles(e.target.files);
-          e.target.value = "";
-        }}
-      />
-
-      <div className="capture-buttons">
-        <button className="btn primary big-btn" onClick={() => photoInput.current?.click()} disabled={!!busy}>
-          📷 Prendre une photo
-        </button>
-        <button className="btn big-btn" onClick={() => videoInput.current?.click()} disabled={!!busy}>
-          🎥 Filmer la canette
-        </button>
-        <button className="btn ghost" onClick={() => galleryInput.current?.click()} disabled={!!busy}>
-          🖼️ Choisir dans la galerie
-        </button>
-      </div>
-
-      {busy && <p className="muted center">{busy}</p>}
+    <>
+      <PhotoPicker images={images} onChange={setImages} disabled={!!busy} />
       {error && <div className="alert">{error}</div>}
-
       {images.length > 0 && (
-        <>
-          <div className="thumbs">
-            {images.map((img, i) => (
-              <div key={img.preview} className="thumb">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={img.preview} alt={`Photo ${i + 1}`} />
-                <button
-                  aria-label="Retirer"
-                  onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-          <div className="bottom-bar">
-            <span className="muted">{images.length} photo(s)</span>
-            <button className="btn primary" onClick={analyze} disabled={!!busy}>
-              ✨ Analyser
-            </button>
-          </div>
-        </>
+        <div className="bottom-bar">
+          <span className="muted">{images.length} photo(s)</span>
+          <button className="btn primary" onClick={analyze} disabled={!!busy}>
+            ✨ Analyser
+          </button>
+        </div>
       )}
-    </div>
+    </>
   );
 }

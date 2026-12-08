@@ -24,3 +24,15 @@ describe("nettoyage de la réponse de l'IA", () => {
     expect(c.confiance).toBe(1);
   });
 });
+
+import { parseJson } from "@/lib/extract";
+
+describe("lecture du JSON des autres modèles", () => {
+  it("accepte un JSON entouré de ``` et refuse une fiche incomplète", () => {
+    const { quantite: _q, etat: _e, pleine: _p, emplacement: _l, date_acquisition: _d, provenance: _pr, prix: _x, notes: _n, ...base } = can();
+    const full = { ...base, champs_incertains: [], confiance: 0.8, remarques: null };
+    expect(parseJson("```json\n" + JSON.stringify(full) + "\n```").pays).toBe("France");
+    expect(() => parseJson(JSON.stringify({ ...full, gamme: "Inconnue" }))).toThrow(/gamme/);
+    expect(() => parseJson("pas du json")).toThrow(/JSON/);
+  });
+});
