@@ -21,36 +21,40 @@ La page **Résultats** cumule les tests validés :
 - simulation des combinaisons « modèle de base → expert », où l'expert ne reprend que les fiches douteuses ;
 - carte des champs où chaque modèle se trompe.
 
-Modèles proposés (identifiants et prix dans `lib/models.ts`) : Claude Haiku / Sonnet / Opus 5.5, Gemini Flash-Lite / Flash, Qwen3-VL Flash / Plus, DeepSeek Flash (expérimental). Un modèle n'apparaît que si la clé de son fournisseur est configurée :
+Modèles proposés (identifiants et prix dans `lib/models.ts`) : Claude Haiku / Sonnet / Opus 5.5, Gemini Flash-Lite / Flash, Qwen3-VL Flash / Plus, DeepSeek Flash (expérimental). Un modèle n'est utilisable que si la clé de son fournisseur est renseignée dans les Réglages :
 
-| Fournisseur | Variable | Où obtenir la clé |
+| Fournisseur | Nom du réglage | Où obtenir la clé |
 |---|---|---|
 | Anthropic (Claude) | `ANTHROPIC_API_KEY` | console.anthropic.com |
 | Google (Gemini) | `GEMINI_API_KEY` | aistudio.google.com/apikey |
 | Alibaba (Qwen) | `DASHSCOPE_API_KEY` | Model Studio, région internationale |
 | DeepSeek | `DEEPSEEK_API_KEY` | platform.deepseek.com |
 
-Si un fournisseur répond « modèle inconnu », son identifiant a changé : corrige-le dans `lib/models.ts`, ou par la variable indiquée (`GEMINI_FLASH_LITE_MODEL`, `QWEN_VL_PLUS_MODEL`…).
+Si un fournisseur répond « modèle inconnu », son identifiant a changé : corrige-le dans `lib/models.ts`, ou par la variable d'environnement indiquée (`GEMINI_FLASH_LITE_MODEL`, `QWEN_VL_PLUS_MODEL`…).
 
-Une fois le choix fait, `MODELE_BASE` (par exemple `claude-haiku-5-5`) règle le modèle utilisé pour analyser les canettes de la collection.
+Une fois le choix fait, le réglage « Modèle utilisé pour la collection » s'applique à l'analyse des canettes.
 
 ## Lancer en local
 
 Il faut Node.js 22 ou plus récent.
 
 ```bash
-cd canettes
 npm install
-cp .env.example .env.local   # puis renseigner au moins une clé API et APP_PASSWORD
-npm run dev                  # http://localhost:3000
+npm run dev                  # puis ouvrir http://localhost:3000
 ```
 
-Pour tester l'interface sans clé API, mettre `AI_MOCK=1` : l'analyse renvoie alors une fiche factice.
+Ensuite, dans l'app : **⚙️ Réglages** (en haut de la galerie). On y colle les clés API, on choisit le modèle et on définit le mot de passe. Pas besoin de toucher à un fichier de configuration.
+
+Les réglages sont stockés sur le serveur, dans `data/settings.json`, et ne partent jamais sur GitHub. Les clés ne sont jamais réaffichées en entier.
+
+Pour tester l'interface sans clé API : `AI_MOCK=1 npm run dev`. L'analyse renvoie alors des fiches factices.
 
 Pour le tester depuis un téléphone sur le même Wi-Fi, ouvrir `http://<adresse-IP-de-l'ordinateur>:3000`.
 Attention : la caméra et la lecture du code-barres ne marchent qu'en **HTTPS**, sauf sur `localhost`. Le plus simple est donc de mettre l'app en ligne (voir plus bas).
 
-## Variables d'environnement
+## Variables d'environnement (facultatif)
+
+Tout se règle depuis la page Réglages. Ces variables restent possibles, par exemple pour un déploiement Docker ; une valeur saisie dans la page prime sur la variable.
 
 | Variable | Rôle |
 |---|---|
@@ -65,7 +69,8 @@ Attention : la caméra et la lecture du code-barres ne marchent qu'en **HTTPS**,
 ## Où sont les données
 
 Tout est dans `DATA_DIR` :
-- `collection.db` : la base SQLite (une ligne par canette) ;
+- `collection.db` : la base SQLite (une ligne par canette, plus les tests du comparatif) ;
+- `settings.json` : les réglages (clés API, mot de passe) ;
 - `media/cans/<n°>/` : les photos (taille réduite à 1568 px, plus une miniature).
 
 **Pour sauvegarder la collection, il suffit de copier ce dossier.** À faire régulièrement.

@@ -1,3 +1,5 @@
+import { getSetting } from "./settings";
+
 /**
  * Les modèles d'IA que l'application sait interroger.
  *
@@ -112,12 +114,12 @@ export function getModel(id: string): ModelDef | undefined {
 }
 
 export function apiModelName(m: ModelDef): string {
-  return (m.envModel && process.env[m.envModel]) || m.apiModel;
+  return (m.envModel && getSetting(m.envModel)) || m.apiModel;
 }
 
 export function isAvailable(m: ModelDef): boolean {
   if (process.env.AI_MOCK === "1") return true;
-  return Boolean(process.env[PROVIDER_KEYS[m.provider].env]);
+  return Boolean(getSetting(PROVIDER_KEYS[m.provider].env));
 }
 
 export function costUsd(m: ModelDef, inputTokens: number, outputTokens: number): number {
@@ -126,7 +128,7 @@ export function costUsd(m: ModelDef, inputTokens: number, outputTokens: number):
 
 /** Modèle utilisé par l'application pour analyser les canettes. */
 export function baseModel(): ModelDef {
-  const id = process.env.MODELE_BASE ?? process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
+  const id = getSetting("MODELE_BASE") ?? getSetting("CLAUDE_MODEL") ?? "claude-opus-5-5";
   return getModel(id) ?? getModel("claude-opus-5-5")!;
 }
 

@@ -5,6 +5,7 @@ import OpenAI from "openai";
 import { z } from "zod";
 import { ModelDef, PROVIDER_KEYS, apiModelName, costUsd } from "./models";
 import { Extraction, ExtractionSchema } from "./schema";
+import { getSetting } from "./settings";
 
 export const SYSTEM_PROMPT = `Tu es un expert des canettes Coca-Cola de collection (toutes marques Coca-Cola : Coke, Diet Coke, Coca-Cola Zero, Light, Life, etc.), dans le monde entier et à toutes les époques.
 
@@ -64,12 +65,12 @@ export async function runModel(
   if (process.env.AI_MOCK === "1") {
     r = await mockRun(model, barcode);
   } else {
-    const key = process.env[PROVIDER_KEYS[model.provider].env];
+    const key = getSetting(PROVIDER_KEYS[model.provider].env);
     if (!key) throw new ExtractionError(`Clé ${PROVIDER_KEYS[model.provider].env} manquante.`);
     const prompt = vocabularyText(vocab, barcode);
     switch (model.provider) {
       case "anthropic":
-        r = await runAnthropic(model, images, prompt);
+        r = await runAnthropic(model, images, prompt, key);
         break;
       case "gemini":
         r = await runGemini(model, images, prompt, key);
@@ -94,10 +95,10 @@ export async function runModel(
 
 // ---------------------------------------------------------------- Claude
 
-let anthropic: Anthropic | null = null;
+let anthropic: { key: string; client: Anthropic } | null = null;
 
-async function runAnthropic(model: ModelDef, images: ImageInput[], prompt: string) {
-  anthropic ??= new Anthropic();
+async function runAnthropic(model: ModelDef, images: ImageInput[], prompt: string, apiKey: string) {
+  if (anthropic?.key !== apiKey) anthropic = { key: apiKey, client: new Anthropic({ apiKey }) };
   const content: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map(
       (img): Anthropic.Beta.BetaImageBlockParam => ({
@@ -115,7 +116,7 @@ async function runAnthropic(model: ModelDef, images: ImageInput[], prompt: strin
 
   let response;
   try {
-    response = await anthropic.beta.messages.parse({
+    response = await anthropic.client.beta.messages.parse({
       model: apiModelName(model),
       max_tokens: 16000,
       ...fallback,

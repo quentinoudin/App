@@ -3,7 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { CanFields, CanFieldsSchema, Extraction, FIELD_KEYS } from "./schema";
 
-export const DATA_DIR = path.resolve(/*turbopackIgnore: true*/ process.env.DATA_DIR ?? "./data");
+import { DATA_DIR } from "./paths";
+
+export { DATA_DIR };
 
 const BOOL_FIELDS = new Set<keyof CanFields>(["sans_sucre", "sans_cafeine", "pleine"]);
 const JSON_FIELDS = new Set<keyof CanFields>(["langues"]);

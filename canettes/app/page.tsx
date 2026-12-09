@@ -31,6 +31,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
     <>
       <header className="topbar">
         <h1>Canettothèque</h1>
+        <Link className="topbar-action" href="/reglages" aria-label="Réglages">
+          ⚙️
+        </Link>
         <Link className="topbar-action" href="/tester" aria-label="Comparatif des IA">
           🧪
         </Link>

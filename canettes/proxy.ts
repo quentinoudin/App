@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getSetting } from "./lib/settings";
 
 /**
  * Protection simple par mot de passe (authentification HTTP Basic) :
  * le navigateur du téléphone demande identifiant + mot de passe une fois.
- * Activée seulement si APP_PASSWORD est défini.
+ * Activée seulement si un mot de passe est défini (page Réglages ou APP_PASSWORD).
  */
 export function proxy(req: NextRequest) {
-  const password = process.env.APP_PASSWORD;
+  const password = getSetting("APP_PASSWORD");
   if (!password) return NextResponse.next();
 
   const header = req.headers.get("authorization") ?? "";

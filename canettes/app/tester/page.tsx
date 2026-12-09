@@ -35,7 +35,7 @@ export default function BenchHome() {
                 {p.ok ? "✅" : "⚪"} {p.label}
                 {!p.ok && (
                   <span className="muted small">
-                    {" "}— ajouter <code>{p.env}</code> dans <code>.env.local</code> (<a href={p.url} target="_blank" rel="noreferrer">clé</a>)
+                    {" "}— <Link href="/reglages">ajouter la clé dans les Réglages</Link>
                   </span>
                 )}
               </li>

@@ -66,11 +66,7 @@ export function BenchNew({ models, mock }: { models: ModelInfo[]; mock: boolean 
               {!m.available && (
                 <span className="muted small">
                   <br />
-                  Clé manquante : <code>{m.keyEnv}</code> (
-                  <a href={m.keyUrl} target="_blank" rel="noreferrer">
-                    obtenir une clé
-                  </a>
-                  )
+                  Clé manquante : à ajouter dans les <a href="/reglages">Réglages</a>
                 </span>
               )}
               {m.note && (
