@@ -40,7 +40,7 @@ Il faut Node.js 22 ou plus récent.
 
 ```bash
 npm install
-npm run dev                  # puis ouvrir http://localhost:3000
+npm run dev                  # puis ouvrir http://localhost:3030
 ```
 
 Ensuite, dans l'app : **⚙️ Réglages** (en haut de la galerie). On y colle les clés API, on choisit le modèle et on définit le mot de passe. Pas besoin de toucher à un fichier de configuration.
@@ -49,7 +49,7 @@ Les réglages sont stockés sur le serveur, dans `data/settings.json`, et ne par
 
 Pour tester l'interface sans clé API : `AI_MOCK=1 npm run dev`. L'analyse renvoie alors des fiches factices.
 
-Pour le tester depuis un téléphone sur le même Wi-Fi, ouvrir `http://<adresse-IP-de-l'ordinateur>:3000`.
+Pour le tester depuis un téléphone sur le même Wi-Fi, ouvrir `http://<adresse-IP-de-l'ordinateur>:3030`.
 Attention : la caméra et la lecture du code-barres ne marchent qu'en **HTTPS**, sauf sur `localhost`. Le plus simple est donc de mettre l'app en ligne (voir plus bas).
 
 ## Variables d'environnement (facultatif)
