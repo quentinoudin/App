@@ -49,8 +49,13 @@ Les réglages sont stockés sur le serveur, dans `data/settings.json`, et ne par
 
 Pour tester l'interface sans clé API : `AI_MOCK=1 npm run dev`. L'analyse renvoie alors des fiches factices.
 
-Pour le tester depuis un téléphone sur le même Wi-Fi, ouvrir `http://<adresse-IP-de-l'ordinateur>:3030`.
-Attention : la caméra et la lecture du code-barres ne marchent qu'en **HTTPS**, sauf sur `localhost`. Le plus simple est donc de mettre l'app en ligne (voir plus bas).
+### Tester sur téléphone
+
+1. Le téléphone et l'ordinateur sont sur le **même Wi-Fi**.
+2. `npm run dev` affiche une ligne `Network: http://192.168.x.x:3030` : c'est l'adresse à taper dans le navigateur du téléphone.
+3. Si ça ne charge pas, c'est en général le pare-feu de l'ordinateur : autoriser Node.js sur les réseaux privés (Windows le demande au premier lancement).
+
+Les boutons Photo et Vidéo ouvrent l'appareil photo du téléphone, même en `http://`. Seule la lecture automatique du code-barres demande une adresse en **HTTPS** : sans elle, le reste marche normalement.
 
 ## Variables d'environnement (facultatif)
 
