@@ -52,8 +52,9 @@ Pour tester l'interface sans clé API : `AI_MOCK=1 npm run dev`. L'analyse renvo
 ### Tester sur téléphone
 
 1. Le téléphone et l'ordinateur sont sur le **même Wi-Fi**.
-2. `npm run dev` affiche une ligne `Network: http://192.168.x.x:3030` : c'est l'adresse à taper dans le navigateur du téléphone.
-3. Si ça ne charge pas, c'est en général le pare-feu de l'ordinateur : autoriser Node.js sur les réseaux privés (Windows le demande au premier lancement).
+2. Lancer **`npm run tel`** plutôt que `npm run dev` : en mode dev, la page reste inerte sur le téléphone (boutons sans effet). `npm run tel` prépare la version finale (une minute environ), puis la lance.
+3. Le terminal affiche l'adresse de l'ordinateur ; sinon `ipconfig` (Windows) donne l'« Adresse IPv4 » de la carte Wi-Fi. Taper `http://<cette adresse>:3030` dans le navigateur du téléphone.
+4. Si ça ne charge pas, c'est en général le pare-feu de l'ordinateur : autoriser Node.js sur les réseaux privés (Windows le demande au premier lancement).
 
 Les boutons Photo et Vidéo ouvrent l'appareil photo du téléphone, même en `http://`. Seule la lecture automatique du code-barres demande une adresse en **HTTPS** : sans elle, le reste marche normalement.
 

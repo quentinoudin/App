@@ -6,6 +6,7 @@
     "dev": "next dev -p 3030",
     "build": "next build",
     "start": "next start -p 3030",
+    "tel": "next build && next start -p 3030",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
