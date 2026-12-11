@@ -13,7 +13,11 @@ const Body = z.object({ values: z.partialRecord(z.enum(names), z.string().max(50
 
 export async function POST(req: Request) {
   const body = Body.safeParse(await req.json());
-  if (!body.success) return Response.json({ error: "Réglages invalides" }, { status: 400 });
-  saveSettings(body.data.values);
+  if (!body.success) return Response.json({ error: "Réglages invalides (clé trop longue ?)" }, { status: 400 });
+  try {
+    saveSettings(body.data.values);
+  } catch (e) {
+    return Response.json({ error: `Écriture du fichier de réglages impossible : ${(e as Error).message}` }, { status: 500 });
+  }
   return Response.json(settingsState());
 }

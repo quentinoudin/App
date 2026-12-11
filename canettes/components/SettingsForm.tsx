@@ -20,12 +20,20 @@ export function SettingsForm({ initial, models }: { initial: Setting[]; models: 
 
   async function save(patch: Record<string, string>) {
     setStatus("Enregistrement…");
-    const res = await fetch("/api/settings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ values: patch }),
-    });
-    if (!res.ok) return setStatus("Erreur d'enregistrement");
+    let res: Response;
+    try {
+      res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ values: patch }),
+      });
+    } catch {
+      return setStatus("Erreur : le serveur ne répond pas (l'ordinateur est-il allumé ?)");
+    }
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      return setStatus(`Erreur ${res.status} : ${detail.slice(0, 200) || "enregistrement impossible"}`);
+    }
     setSettings(await res.json());
     setValues({});
     setStatus("Enregistré ✓");
