@@ -80,43 +80,86 @@ export async function extractVideoFrames(
   const video = document.createElement("video");
   video.muted = true;
   video.playsInline = true;
+  video.setAttribute("playsinline", "");
+  video.setAttribute("muted", "");
   video.preload = "auto";
+  // Certains téléphones (iPhone surtout) ne décodent pas une vidéo qui n'est pas dans la page.
+  video.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";
+  document.body.appendChild(video);
   video.src = url;
+  video.load();
 
   try {
-    await new Promise<void>((resolve, reject) => {
-      video.onloadeddata = () => resolve();
-      video.onerror = () => reject(new Error("Vidéo illisible sur ce téléphone"));
-    });
+    await withTimeout(
+      new Promise<void>((resolve, reject) => {
+        if (video.readyState >= 1) return resolve();
+        video.onloadedmetadata = () => resolve();
+        video.onerror = () => reject(new Error(UNREADABLE));
+      }),
+      15000,
+      UNREADABLE,
+    );
+    // Lance puis met en pause : réveille le décodeur sur les navigateurs mobiles.
+    await video.play().catch(() => undefined);
+    video.pause();
+    if (!video.videoWidth || !video.videoHeight) throw new Error(UNREADABLE);
+
     const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
-    const candidatesPerSlice = 3;
+    const candidatesPerSlice = 2;
     const slice = duration / count;
     const out: PreparedImage[] = [];
+    const deadline = Date.now() + 60000;
 
     for (let s = 0; s < count; s++) {
-      let best: { canvas: HTMLCanvasElement; score: number } | null = null;
+      let best: { t: number; score: number } | null = null;
       for (let c = 0; c < candidatesPerSlice; c++) {
-        const t = Math.min(duration - 0.05, s * slice + ((c + 0.5) * slice) / candidatesPerSlice);
-        await seek(video, Math.max(0, t));
-        const canvas = drawScaled(video, video.videoWidth, video.videoHeight, FULL_MAX);
-        const score = sharpness(canvas);
-        if (!best || score > best.score) best = { canvas, score };
+        const t = Math.max(0, Math.min(duration - 0.05, s * slice + ((c + 0.5) * slice) / candidatesPerSlice));
+        await seek(video, t);
+        // Netteté mesurée sur une petite image : beaucoup plus rapide.
+        const score = sharpness(drawScaled(video, video.videoWidth, video.videoHeight, 320));
+        if (!best || score > best.score) best = { t, score };
       }
-      if (best) out.push(await fromSource(best.canvas, best.canvas.width, best.canvas.height));
+      if (best) {
+        await seek(video, best.t);
+        out.push(await fromSource(video, video.videoWidth, video.videoHeight));
+      }
       onProgress?.(s + 1, count);
+      if (Date.now() > deadline) break; // on garde ce qu'on a déjà
     }
+    if (out.length === 0) throw new Error(UNREADABLE);
     return out;
   } finally {
+    video.removeAttribute("src");
+    video.load();
+    video.remove();
     URL.revokeObjectURL(url);
   }
 }
 
+const UNREADABLE =
+  "Impossible de lire cette vidéo sur ce téléphone (format ou taille). Prends plutôt 4 à 6 photos, ou filme en résolution normale (pas en 4K).";
+
+function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    p.then(
+      (v) => (clearTimeout(timer), resolve(v)),
+      (e) => (clearTimeout(timer), reject(e)),
+    );
+  });
+}
+
+/** Se place à l'instant t ; n'attend jamais plus de 4 s (certains téléphones n'envoient pas « seeked »). */
 function seek(video: HTMLVideoElement, t: number): Promise<void> {
   return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout>;
     const done = () => {
+      clearTimeout(timer);
       video.removeEventListener("seeked", done);
-      resolve();
+      // Laisse le temps à l'image d'être dessinée.
+      requestAnimationFrame(() => resolve());
     };
+    timer = setTimeout(done, 4000);
     video.addEventListener("seeked", done);
     video.currentTime = t;
   });
