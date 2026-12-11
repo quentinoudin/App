@@ -12,10 +12,10 @@ type Setting = {
   display: string | null;
 };
 
-export function SettingsForm({ initial, models }: { initial: Setting[]; models: { id: string; label: string }[] }) {
+export function SettingsForm({ initial, models, saved }: { initial: Setting[]; models: { id: string; label: string }[]; saved?: boolean }) {
   const [settings, setSettings] = useState(initial);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(saved ? "Enregistré ✓" : null);
   const passwordSet = settings.find((s) => s.name === "APP_PASSWORD")?.source;
 
   async function save(patch: Record<string, string>) {
@@ -41,8 +41,20 @@ export function SettingsForm({ initial, models }: { initial: Setting[]; models: 
 
   const dirty = Object.keys(values).length > 0;
 
+  // Lit directement le formulaire : marche aussi avec le remplissage automatique
+  // ou un collage que React n'aurait pas vu.
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const patch: Record<string, string> = {};
+    for (const [k, v] of new FormData(e.currentTarget)) {
+      if (typeof v === "string" && v.trim()) patch[k] = v.trim();
+    }
+    if (Object.keys(patch).length === 0) return setStatus("Rien à enregistrer : colle d'abord une clé");
+    save(patch);
+  }
+
   return (
-    <div className="settings">
+    <form className="settings" method="post" action="/api/settings" onSubmit={onSubmit}>
       <p className="hint">
         Colle ici tes clés API. Elles restent sur le serveur, dans le dossier des données : elles ne partent jamais sur
         GitHub et ne sont jamais réaffichées en entier.
@@ -65,6 +77,7 @@ export function SettingsForm({ initial, models }: { initial: Setting[]; models: 
 
           {s.name === "MODELE_BASE" ? (
             <select
+              name={s.name}
               value={values[s.name] ?? s.display ?? "claude-opus-5-5"}
               onChange={(e) => setValues({ ...values, [s.name]: e.target.value })}
             >
@@ -76,6 +89,7 @@ export function SettingsForm({ initial, models }: { initial: Setting[]; models: 
             </select>
           ) : (
             <input
+              name={s.name}
               type={s.secret ? "password" : "text"}
               autoComplete="off"
               placeholder={s.source ? "Nouvelle valeur pour remplacer" : "Coller ici"}
@@ -97,7 +111,7 @@ export function SettingsForm({ initial, models }: { initial: Setting[]; models: 
             </p>
           )}
           {s.source === "page" && (
-            <button className="link-btn" onClick={() => save({ [s.name]: "" })}>
+            <button type="button" className="link-btn" onClick={() => save({ [s.name]: "" })}>
               Effacer
             </button>
           )}
@@ -106,10 +120,10 @@ export function SettingsForm({ initial, models }: { initial: Setting[]; models: 
 
       <div className="bottom-bar">
         <span className="muted">{status ?? (dirty ? "Modifications non enregistrées" : "")}</span>
-        <button className="btn primary" onClick={() => save(values)} disabled={!dirty}>
+        <button type="submit" className="btn primary">
           ✓ Enregistrer
         </button>
       </div>
-    </div>
+    </form>
   );
 }

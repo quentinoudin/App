@@ -5,7 +5,8 @@ import { MODELS } from "@/lib/models";
 
 export const dynamic = "force-dynamic";
 
-export default function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string }> }) {
+  const { ok } = await searchParams;
   return (
     <>
       <header className="topbar">
@@ -13,7 +14,7 @@ export default function SettingsPage() {
         <h1>Réglages</h1>
       </header>
       <main className="page">
-        <SettingsForm initial={settingsState()} models={MODELS.map((m) => ({ id: m.id, label: m.label }))} />
+        <SettingsForm saved={ok === "1"} initial={settingsState()} models={MODELS.map((m) => ({ id: m.id, label: m.label }))} />
       </main>
     </>
   );
