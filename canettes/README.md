@@ -51,9 +51,11 @@ Pour tester l'interface sans clé API : `AI_MOCK=1 npm run dev`. L'analyse renvo
 
 ### Habillage déroulé
 
-Sur la fiche d'une canette (et pendant l'ajout, si une vidéo a été prise), l'app reconstitue l'étiquette **à plat** à partir d'une vidéo de la canette qui fait un tour complet sur elle-même. Tout se calcule dans le téléphone, sans IA ni frais.
+L'app reconstitue l'étiquette **à plat**, à partir des photos ou d'une vidéo. Tout se calcule dans le téléphone, sans IA ni frais.
 
-Pour un bon résultat :
+**Avec des photos (le plus simple, sans matériel)** : 6 photos tout autour de la canette debout, en la tournant d'un sixième de tour entre chaque, toujours dans le même sens. L'habillage est fabriqué automatiquement pendant l'analyse ; les photos du dessus et du dessous sont ignorées. Avec 4 photos ça marche aussi, avec quelques raccords visibles.
+
+**Avec une vidéo** où la canette fait un tour complet sur elle-même. Pour un bon résultat :
 - la canette tourne **sur elle-même** sans se déplacer (un petit plateau tournant motorisé est idéal) ;
 - le téléphone reste **immobile**, la canette remplit bien la hauteur de l'image ;
 - un tour complet en 5 à 15 secondes (un peu plus d'un tour, ce n'est pas grave) ;

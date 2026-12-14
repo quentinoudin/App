@@ -218,3 +218,108 @@ export function findBarcode(img: Gray): { x: number; confidence: number } | null
   const typical = sorted[Math.floor(sorted.length * 0.9)] || 1e-6;
   return { x: best.x, confidence: best.score / Math.max(typical, 0.05) };
 }
+
+/* ------------------------------------------------------------------ */
+/* Habillage à partir de photos prises autour de la canette            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Repère la canette debout dans une photo : ses deux bords verticaux (longs traits verticaux
+ * continus) et la hauteur où ils sont visibles. Renvoie null si aucune canette n'est trouvée
+ * (photo du dessus, du dessous, floue…).
+ */
+export function detectCan(img: Gray): { left: number; right: number; top: number; bottom: number } | null {
+  const { data, width, height } = img;
+  const T = 18;
+  // Pour chaque colonne : plus longue suite (avec petits trous) de contours verticaux.
+  const runs: { len: number; start: number; end: number }[] = [];
+  for (let x = 1; x < width - 1; x++) {
+    let best = { len: 0, start: 0, end: 0 };
+    let start = -1;
+    let gap = 0;
+    let len = 0;
+    for (let y = 0; y < height; y++) {
+      const i = y * width + x;
+      const g = Math.max(Math.abs(data[i + 1] - data[i - 1]), 0);
+      if (g > T) {
+        if (start < 0) start = y;
+        len += 1 + gap;
+        gap = 0;
+        if (len > best.len) best = { len, start, end: y };
+      } else if (start >= 0) {
+        gap++;
+        if (gap > height * 0.03) {
+          start = -1;
+          len = 0;
+          gap = 0;
+        }
+      }
+    }
+    runs[x] = best;
+  }
+  const minLen = height * 0.3;
+  const candidates: number[] = [];
+  for (let x = 2; x < width - 2; x++) {
+    const r = runs[x];
+    if (r && r.len >= minLen && r.len >= (runs[x - 1]?.len ?? 0) && r.len >= (runs[x + 1]?.len ?? 0)) candidates.push(x);
+  }
+  if (candidates.length < 2) return null;
+  // Les deux bords les plus éloignés, mais la canette doit rester à peu près centrée.
+  let best: { left: number; right: number; score: number } | null = null;
+  for (const l of candidates) {
+    for (const r of candidates) {
+      const w = r - l;
+      if (w < width * 0.2) continue;
+      const center = (l + r) / 2;
+      if (center < width * 0.2 || center > width * 0.8) continue;
+      const overlap =
+        Math.min(runs[l].end, runs[r].end) - Math.max(runs[l].start, runs[r].start);
+      if (overlap < minLen) continue;
+      const score = w * Math.min(runs[l].len, runs[r].len);
+      if (!best || score > best.score) best = { left: l, right: r, score };
+    }
+  }
+  if (!best) return null;
+  const top = Math.max(runs[best.left].start, runs[best.right].start);
+  const bottom = Math.min(runs[best.left].end, runs[best.right].end);
+  const trim = Math.round((bottom - top) * 0.03);
+  return { left: best.left, right: best.right, top: top + trim, bottom: bottom - trim };
+}
+
+/**
+ * Où placer le morceau `b` par rapport au morceau `a` pour que leurs parties communes coïncident :
+ * b(x, y) ≈ a(x + dx, y + dy). Recherche exhaustive (images petites) avec un recouvrement minimum.
+ */
+export function alignPieces(
+  a: Gray,
+  b: Gray,
+  opts: { minOverlap: number; maxDy: number; dxRange?: [number, number]; dyRange?: [number, number] },
+): { dx: number; dy: number; score: number } {
+  const [dxMin, dxMax] = opts.dxRange ?? [-(b.width - opts.minOverlap), a.width - opts.minOverlap];
+  const [dyMin, dyMax] = opts.dyRange ?? [-opts.maxDy, opts.maxDy];
+  let best = { dx: 0, dy: 0, score: -1 };
+  for (let dy = dyMin; dy <= dyMax; dy++) {
+    for (let dx = dxMin; dx <= dxMax; dx++) {
+      const x0 = Math.max(0, dx);
+      const x1 = Math.min(a.width, dx + b.width);
+      const y0 = Math.max(0, dy);
+      const y1 = Math.min(a.height, dy + b.height);
+      if (x1 - x0 < opts.minOverlap || y1 - y0 < a.height * 0.6) continue;
+      let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, n = 0;
+      for (let y = y0; y < y1; y++) {
+        const ra = y * a.width;
+        const rb = (y - dy) * b.width - dx;
+        for (let x = x0; x < x1; x++) {
+          const va = a.data[ra + x];
+          const vb = b.data[rb + x];
+          sa += va; sb += vb; saa += va * va; sbb += vb * vb; sab += va * vb; n++;
+        }
+      }
+      const cov = sab / n - (sa / n) * (sb / n);
+      const v = (saa / n - (sa / n) ** 2) * (sbb / n - (sb / n) ** 2);
+      const score = v > 1e-6 ? cov / Math.sqrt(v) : 0;
+      if (score > best.score) best = { dx, dy, score };
+    }
+  }
+  return best;
+}

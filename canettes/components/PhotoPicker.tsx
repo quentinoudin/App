@@ -70,8 +70,8 @@ export function PhotoPicker({
   return (
     <div className="capture">
       <p className="hint">
-        Prends <strong>4 à 6 photos</strong> : face, dos, les deux côtés, le dessus et <strong>le dessous</strong> (date).
-        Ou filme la canette en la faisant tourner lentement pendant 10 secondes.
+        Prends <strong>6 photos tout autour</strong> de la canette debout (tourne-la d&apos;un sixième de tour entre
+        chaque), puis <strong>le dessous</strong> (date). Ou filme-la en la faisant tourner lentement.
       </p>
 
       {input(photoInput, "image/*", { capture: "environment" })}

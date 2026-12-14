@@ -23,14 +23,14 @@ export const BARCODE_POSITION = 0.06;
 
 export class UnwrapError extends Error {}
 
-function canvas(w: number, h: number) {
+export function canvas(w: number, h: number) {
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(w));
   c.height = Math.max(1, Math.round(h));
   return c;
 }
 
-function toGray(c: HTMLCanvasElement): Gray {
+export function toGray(c: HTMLCanvasElement): Gray {
   const { data } = c.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height);
   const out = new Float32Array(c.width * c.height);
   for (let i = 0, j = 0; i < out.length; i++, j += 4) out[i] = 0.299 * data[j] + 0.587 * data[j + 1] + 0.114 * data[j + 2];
@@ -200,14 +200,14 @@ export async function unwrapLabel(file: File, onProgress?: (fraction: number) =>
   }
 }
 
-function jpeg(c: HTMLCanvasElement): Promise<Blob> {
+export function jpeg(c: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) =>
     c.toBlob((b) => (b ? resolve(b) : reject(new UnwrapError("Image impossible à créer"))), "image/jpeg", 0.9),
   );
 }
 
 /** Décale l'habillage en boucle pour qu'il commence à la colonne `start`. */
-function roll(src: HTMLCanvasElement, start: number): HTMLCanvasElement {
+export function roll(src: HTMLCanvasElement, start: number): HTMLCanvasElement {
   const w = src.width;
   const s = ((Math.round(start) % w) + w) % w;
   const out = canvas(w, src.height);
@@ -218,7 +218,7 @@ function roll(src: HTMLCanvasElement, start: number): HTMLCanvasElement {
 }
 
 /** Colonne où faire commencer l'habillage pour placer le code-barres à BARCODE_POSITION, ou null. */
-function barcodeStart(label: HTMLCanvasElement): number | null {
+export function barcodeStart(label: HTMLCanvasElement): number | null {
   const h = 160;
   const small = canvas(Math.round((label.width * h) / label.height), h);
   small.getContext("2d")!.drawImage(label, 0, 0, small.width, small.height);

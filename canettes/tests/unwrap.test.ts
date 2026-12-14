@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Gray, activeSpan, estimateShift, findBarcode, findPeriod, median } from "@/lib/unwrap";
+import { Gray, activeSpan, alignPieces, detectCan, estimateShift, findBarcode, findPeriod, median } from "@/lib/unwrap";
 
 /** Étiquette factice : motif qui ne se répète pas, périodique de période `period`. */
 function texture(x: number, y: number, period: number) {
@@ -69,5 +69,34 @@ describe("repérage du code-barres", () => {
     const plain = image(600, 160, (x, y) => ((Math.floor(x / 3) * 31 + Math.floor(y / 3) * 17) % 7 === 0 ? 230 : 200));
     const found = findBarcode(plain);
     expect(!found || found.confidence < 2.5).toBe(true);
+  });
+});
+
+describe("habillage à partir de photos", () => {
+  it("repère la canette debout dans une photo", () => {
+    // Fond uni, canette texturée entre x=60 et x=140, y=30 à 170.
+    const photo = image(200, 200, (x, y) =>
+      x >= 60 && x <= 140 && y >= 30 && y <= 170 ? 60 + 40 * Math.sin(x * 0.7 + y * 0.3) : 210,
+    );
+    const can = detectCan(photo);
+    expect(can).not.toBeNull();
+    expect(Math.abs(can!.left - 60)).toBeLessThan(4);
+    expect(Math.abs(can!.right - 140)).toBeLessThan(4);
+    expect(can!.top).toBeGreaterThanOrEqual(28);
+    expect(can!.bottom).toBeLessThanOrEqual(172);
+  });
+
+  it("ne voit pas de canette dans une photo vide", () => {
+    expect(detectCan(image(200, 200, () => 200))).toBeNull();
+  });
+
+  it("recolle deux morceaux qui se recouvrent", () => {
+    const full = (x: number, y: number) => texture(x, y, 500);
+    const a = image(120, 40, (x, y) => full(x, y));
+    const b = image(120, 40, (x, y) => full(x + 70, y + 2));
+    const m = alignPieces(a, b, { minOverlap: 20, maxDy: 4 });
+    expect(m.dx).toBe(70);
+    expect(m.dy).toBe(2);
+    expect(m.score).toBeGreaterThan(0.95);
   });
 });

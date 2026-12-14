@@ -60,7 +60,7 @@ export function CanEditor({
         </div>
       )}
 
-      <LabelMaker job={labelJob} onJob={setLabelJob} canId={id} existingUrl={label} />
+      <LabelMaker job={labelJob} onJob={setLabelJob} canId={id} existingUrl={label} photos={photos.map((p) => p.file)} />
 
       <CanForm value={fields} onChange={(f) => { setFields(f); setStatus(null); }} vocab={vocab} />
 

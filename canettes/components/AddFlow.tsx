@@ -5,7 +5,7 @@ import { useState } from "react";
 import { CanFields, EMPTY_MANUAL, Extraction } from "@/lib/schema";
 import { CanForm, Vocab } from "./CanForm";
 import { PreparedImage, detectBarcode } from "./imageTools";
-import { LabelJob, LabelMaker, startLabelJob, uploadLabel } from "./LabelMaker";
+import { LabelJob, LabelMaker, startLabelJob, startPhotoLabelJob, uploadLabel } from "./LabelMaker";
 import { PhotoPicker, photosFormData } from "./PhotoPicker";
 
 type Similar = {
@@ -85,6 +85,8 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
   async function analyze() {
     setError(null);
     setStep({ name: "analyzing" });
+    // Pas de vidéo : on tente l'habillage à partir des photos, pendant l'analyse.
+    if (!labelJob && images.length >= 3) setLabelJob(startPhotoLabelJob(images.map((i) => i.full), true));
     try {
       const barcode = await detectBarcode(images.map((i) => i.full));
       const form = photosFormData(images, barcode);
@@ -251,7 +253,7 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
           vocab={vocab}
         />
 
-        <LabelMaker job={labelJob} onJob={setLabelJob} />
+        <LabelMaker job={labelJob} onJob={setLabelJob} photos={images.map((i) => i.full)} />
 
         <div className="bottom-bar">
           <button className="btn ghost" onClick={reset} disabled={!!busy}>

@@ -2,16 +2,29 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { labelFromPhotos } from "./labelPhotos";
 import { UnwrapResult, rollLabel, unwrapLabel } from "./labelUnwrap";
 
-/** Fabrication d'un habillage en cours (lancée dès que la vidéo est prise). */
-export type LabelJob = { promise: Promise<UnwrapResult>; progress: () => number };
+/**
+ * Fabrication d'un habillage en cours (lancée dès que la vidéo ou les photos sont prises).
+ * `quiet` : lancé automatiquement ; en cas d'échec on n'affiche pas d'erreur.
+ */
+export type LabelJob = { promise: Promise<UnwrapResult>; progress: () => number; quiet?: boolean };
+
+function job(run: (onProgress: (f: number) => void) => Promise<UnwrapResult>, quiet = false): LabelJob {
+  let progress = 0;
+  const promise = run((f) => (progress = f));
+  promise.catch(() => undefined); // l'erreur est affichée par LabelMaker
+  return { promise, progress: () => progress, quiet };
+}
 
 export function startLabelJob(file: File): LabelJob {
-  let progress = 0;
-  const promise = unwrapLabel(file, (f) => (progress = f));
-  promise.catch(() => undefined); // l'erreur est affichée par LabelMaker
-  return { promise, progress: () => progress };
+  return job((p) => unwrapLabel(file, p));
+}
+
+/** Habillage à partir des photos prises autour de la canette. */
+export function startPhotoLabelJob(photos: (Blob | string)[], quiet = false): LabelJob {
+  return job((p) => labelFromPhotos(photos, p), quiet);
 }
 
 export async function uploadLabel(canId: number, blob: Blob): Promise<string> {
@@ -39,11 +52,14 @@ export function LabelMaker({
   onJob,
   canId,
   existingUrl,
+  photos,
 }: {
   job: LabelJob | null;
   onJob: (job: LabelJob | null) => void;
   canId?: number;
   existingUrl?: string | null;
+  /** Photos de la canette, pour fabriquer l'habillage sans vidéo. */
+  photos?: (Blob | string)[];
 }) {
   const router = useRouter();
   const [view, setView] = useState<View>(existingUrl ? { name: "done", url: existingUrl, complete: true } : { name: "empty" });
@@ -77,7 +93,9 @@ export function LabelMaker({
       })
       .catch((e) => {
         clearInterval(timer);
-        if (!cancelled) setView({ name: "error", message: e instanceof Error ? e.message : "Habillage impossible" });
+        if (cancelled) return;
+        if (job.quiet) setView({ name: "empty" });
+        else setView({ name: "error", message: e instanceof Error ? e.message : "Habillage impossible" });
       });
     return () => {
       cancelled = true;
@@ -119,9 +137,16 @@ export function LabelMaker({
       <input ref={fileInput} type="file" accept="video/*" hidden onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
     </>
   );
+  const canUsePhotos = (photos?.length ?? 0) >= 3;
+  const fromPhotos = () => photos && onJob(startPhotoLabelJob(photos));
   const filmButtons = (label: string) => (
     <div className="row">
-      <button type="button" className="btn small" onClick={() => cameraInput.current?.click()}>
+      {canUsePhotos && (
+        <button type="button" className="btn small" onClick={fromPhotos}>
+          🖼️ À partir des photos
+        </button>
+      )}
+      <button type="button" className={`btn small${canUsePhotos ? " ghost" : ""}`} onClick={() => cameraInput.current?.click()}>
         🎥 {label}
       </button>
       <button type="button" className="btn small ghost" onClick={() => fileInput.current?.click()}>
@@ -138,8 +163,9 @@ export function LabelMaker({
       {view.name === "empty" && (
         <>
           <p className="muted small">
-            Filme la canette qui fait <strong>un tour complet</strong> sur elle-même (idéalement sur un petit plateau
-            tournant), téléphone immobile, lumière douce sur le côté. L&apos;étiquette est reconstituée à plat.
+            L&apos;étiquette est reconstituée à plat à partir de <strong>6 photos prises tout autour</strong> de la canette
+            (un sixième de tour entre chaque photo, canette debout et en entier), ou d&apos;une vidéo où elle fait un tour
+            complet.
           </p>
           {filmButtons("Filmer un tour")}
         </>
@@ -181,8 +207,13 @@ export function LabelMaker({
             </p>
           )}
           <div className="row">
-            <button type="button" className="btn small" onClick={() => cameraInput.current?.click()}>
-              🎥 Refaire
+            {canUsePhotos && (
+              <button type="button" className="btn small" onClick={fromPhotos}>
+                🖼️ Refaire avec les photos
+              </button>
+            )}
+            <button type="button" className="btn small ghost" onClick={() => cameraInput.current?.click()}>
+              🎥 {canUsePhotos ? "Avec une vidéo" : "Refaire"}
             </button>
             {view.complete && (
               <button type="button" className="btn small ghost" onClick={() => setChoosingStart(!choosingStart)}>
