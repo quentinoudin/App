@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { UnwrapResult, unwrapLabel } from "./labelUnwrap";
+import { UnwrapResult, rollLabel, unwrapLabel } from "./labelUnwrap";
 
 /** Fabrication d'un habillage en cours (lancée dès que la vidéo est prise). */
 export type LabelJob = { promise: Promise<UnwrapResult>; progress: () => number };
@@ -26,7 +26,7 @@ export async function uploadLabel(canId: number, blob: Blob): Promise<string> {
 type View =
   | { name: "empty" }
   | { name: "working"; progress: number }
-  | { name: "done"; url: string; complete: boolean }
+  | { name: "done"; url: string; complete: boolean; anchored?: boolean }
   | { name: "error"; message: string };
 
 /**
@@ -49,6 +49,8 @@ export function LabelMaker({
   const [view, setView] = useState<View>(existingUrl ? { name: "done", url: existingUrl, complete: true } : { name: "empty" });
   const cameraInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const lastBlob = useRef<Blob | null>(null);
+  const [choosingStart, setChoosingStart] = useState(false);
 
   useEffect(() => {
     if (!job) return;
@@ -60,16 +62,17 @@ export function LabelMaker({
       .then(async (r) => {
         clearInterval(timer);
         if (cancelled) return;
+        lastBlob.current = r.blob;
         if (canId) {
           setView({ name: "working", progress: 1 });
           const url = await uploadLabel(canId, r.blob);
           if (cancelled) return;
-          setView({ name: "done", url, complete: r.complete });
+          setView({ name: "done", url, complete: r.complete, anchored: r.anchored });
           onJob(null);
           router.refresh();
         } else {
           preview = URL.createObjectURL(r.blob);
-          setView({ name: "done", url: preview, complete: r.complete });
+          setView({ name: "done", url: preview, complete: r.complete, anchored: r.anchored });
         }
       })
       .catch((e) => {
@@ -87,6 +90,17 @@ export function LabelMaker({
   function pick(files: FileList | null) {
     const file = files?.[0];
     if (file) onJob(startLabelJob(file));
+  }
+
+  /** Touché sur l'image en mode « Choisir le début » : l'habillage recommence à cet endroit. */
+  function chooseStart(e: React.MouseEvent<HTMLImageElement>) {
+    if (!choosingStart || view.name !== "done") return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const fraction = (e.clientX - rect.left) / rect.width;
+    setChoosingStart(false);
+    const promise = rollLabel(lastBlob.current ?? view.url, fraction);
+    promise.catch(() => undefined);
+    onJob({ promise, progress: () => 1 });
   }
 
   async function remove() {
@@ -147,10 +161,22 @@ export function LabelMaker({
 
       {view.name === "done" && (
         <>
-          <div className="label-view">
+          {choosingStart && (
+            <p className="alert info small">Touche l&apos;image à l&apos;endroit où l&apos;habillage doit commencer.</p>
+          )}
+          <div className={`label-view${choosingStart ? " choosing" : ""}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={view.url} alt="Habillage déroulé de la canette" />
+            <img src={view.url} alt="Habillage déroulé de la canette" onClick={chooseStart} />
           </div>
+          {view.complete && view.anchored === true && (
+            <p className="muted small">✓ Calé sur le code-barres, comme les autres canettes.</p>
+          )}
+          {view.complete && view.anchored === false && (
+            <p className="alert info small">
+              Code-barres non trouvé. Touche « Choisir le début » pour que l&apos;habillage commence au même endroit que
+              les autres (juste avant le code-barres ou le texte des ingrédients).
+            </p>
+          )}
           {!view.complete && (
             <p className="alert small">
               La vidéo ne semble pas couvrir un tour complet : l&apos;habillage est peut-être partiel. Refilme en faisant
@@ -161,6 +187,11 @@ export function LabelMaker({
             <button type="button" className="btn small" onClick={() => cameraInput.current?.click()}>
               🎥 Refaire
             </button>
+            {view.complete && (
+              <button type="button" className="btn small ghost" onClick={() => setChoosingStart(!choosingStart)}>
+                {choosingStart ? "Annuler" : "↔︎ Choisir le début"}
+              </button>
+            )}
             {canId && (
               <a className="btn small ghost" href={view.url} download={`canette-${canId}-habillage.jpg`}>
                 Télécharger

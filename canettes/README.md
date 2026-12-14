@@ -59,6 +59,8 @@ Pour un bon résultat :
 - un tour complet en 5 à 15 secondes (un peu plus d'un tour, ce n'est pas grave) ;
 - lumière douce venant du côté, pour limiter les reflets sur l'alu.
 
+Pour que toutes les canettes aient la même disposition, l'habillage est **calé sur le code-barres** (placé à gauche). Si le code-barres n'est pas trouvé, le bouton « Choisir le début » permet de toucher l'image à l'endroit où elle doit commencer.
+
 Si la vidéo ne couvre pas un tour entier, l'app le signale. L'habillage se télécharge depuis la fiche.
 
 ### Tester sur téléphone

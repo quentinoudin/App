@@ -1,6 +1,6 @@
 "use client";
 
-import { Gray, activeSpan, estimateShift, findPeriod, median, temporalStd } from "@/lib/unwrap";
+import { Gray, activeSpan, estimateShift, findBarcode, findPeriod, median, temporalStd } from "@/lib/unwrap";
 import { openVideo, seek } from "./imageTools";
 
 /** Largeur des images utilisées pour mesurer le mouvement (petites = rapide). */
@@ -14,7 +14,12 @@ export type UnwrapResult = {
   height: number;
   /** false si la vidéo ne couvre pas un tour complet de la canette. */
   complete: boolean;
+  /** true si l'habillage a été recalé sur le code-barres (même disposition pour toutes les canettes). */
+  anchored: boolean;
 };
+
+/** Position du centre du code-barres dans l'habillage recalé (fraction de la largeur, à gauche comme sur les maquettes). */
+export const BARCODE_POSITION = 0.06;
 
 export class UnwrapError extends Error {}
 
@@ -176,15 +181,76 @@ export async function unwrapLabel(file: File, onProgress?: (fraction: number) =>
     }
     onProgress?.(1);
 
-    const out = canvas(width, outH);
+    let out = canvas(width, outH);
     out.getContext("2d")!.drawImage(pano, 0, 0, width, outH, 0, 0, width, outH);
-    const blob = await new Promise<Blob>((resolve, reject) =>
-      out.toBlob((b) => (b ? resolve(b) : reject(new UnwrapError("Image impossible à créer"))), "image/jpeg", 0.9),
-    );
-    return { blob, width, height: outH, complete };
+
+    // 5. Même disposition pour toutes les canettes : on fait commencer l'habillage au même endroit,
+    //    repéré par le code-barres (possible seulement si on a un tour complet).
+    let anchored = false;
+    if (complete) {
+      const start = barcodeStart(out);
+      if (start !== null) {
+        out = roll(out, start);
+        anchored = true;
+      }
+    }
+    return { blob: await jpeg(out), width, height: outH, complete, anchored };
   } finally {
     close();
   }
+}
+
+function jpeg(c: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    c.toBlob((b) => (b ? resolve(b) : reject(new UnwrapError("Image impossible à créer"))), "image/jpeg", 0.9),
+  );
+}
+
+/** Décale l'habillage en boucle pour qu'il commence à la colonne `start`. */
+function roll(src: HTMLCanvasElement, start: number): HTMLCanvasElement {
+  const w = src.width;
+  const s = ((Math.round(start) % w) + w) % w;
+  const out = canvas(w, src.height);
+  const ctx = out.getContext("2d")!;
+  ctx.drawImage(src, s, 0, w - s, src.height, 0, 0, w - s, src.height);
+  if (s > 0) ctx.drawImage(src, 0, 0, s, src.height, w - s, 0, s, src.height);
+  return out;
+}
+
+/** Colonne où faire commencer l'habillage pour placer le code-barres à BARCODE_POSITION, ou null. */
+function barcodeStart(label: HTMLCanvasElement): number | null {
+  const h = 160;
+  const small = canvas(Math.round((label.width * h) / label.height), h);
+  small.getContext("2d")!.drawImage(label, 0, 0, small.width, small.height);
+  const found = findBarcode(toGray(small));
+  if (!found || found.confidence < 2.5) return null;
+  const x = (found.x * label.width) / small.width;
+  return x - BARCODE_POSITION * label.width;
+}
+
+async function loadCanvas(src: string | Blob): Promise<HTMLCanvasElement> {
+  const blob = typeof src === "string" ? await (await fetch(src)).blob() : src;
+  const bmp = await createImageBitmap(blob);
+  const c = canvas(bmp.width, bmp.height);
+  c.getContext("2d")!.drawImage(bmp, 0, 0);
+  bmp.close();
+  return c;
+}
+
+/** Fait commencer un habillage existant à la fraction `start` (0–1) de sa largeur : choix à la main. */
+export async function rollLabel(src: string | Blob, start: number): Promise<UnwrapResult> {
+  const c = await loadCanvas(src);
+  const out = roll(c, start * c.width);
+  return { blob: await jpeg(out), width: out.width, height: out.height, complete: true, anchored: true };
+}
+
+/** Recale automatiquement un habillage existant sur son code-barres. */
+export async function anchorLabel(src: string | Blob): Promise<UnwrapResult | null> {
+  const c = await loadCanvas(src);
+  const start = barcodeStart(c);
+  if (start === null) return null;
+  const out = roll(c, start);
+  return { blob: await jpeg(out), width: out.width, height: out.height, complete: true, anchored: true };
 }
 
 type FrameCallbackVideo = HTMLVideoElement & {

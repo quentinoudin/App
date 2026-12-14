@@ -154,3 +154,67 @@ export function median(values: number[]): number {
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
+
+/**
+ * Repère le code-barres dans l'habillage (gris, de préférence ~160 px de haut).
+ * Un code-barres = beaucoup de contours serrés dans une seule direction (barres verticales
+ * ou horizontales), ce qui le distingue du texte et des dessins.
+ * L'habillage fait le tour de la canette : on cherche aussi « à cheval » sur les deux bords.
+ * Renvoie le centre horizontal (en pixels) et un indice de confiance (> 2.5 : fiable).
+ */
+export function findBarcode(img: Gray): { x: number; confidence: number } | null {
+  const { data, width, height } = img;
+  if (width < 20 || height < 20) return null;
+  const B = 4; // taille des blocs
+  const bw = Math.floor(width / B);
+  const bh = Math.floor(height / B);
+  const ex = new Float32Array(bw * bh);
+  const ey = new Float32Array(bw * bh);
+  const T = 30; // contraste minimum d'un contour
+  const at = (x: number, y: number) => data[y * width + (x % width)];
+  for (let by = 0; by < bh; by++) {
+    for (let bx = 0; bx < bw; bx++) {
+      let cx = 0;
+      let cy = 0;
+      for (let y = by * B; y < by * B + B && y + 1 < height; y++) {
+        for (let x = bx * B; x < bx * B + B; x++) {
+          const v = at(x, y);
+          if (Math.abs(at(x + 1, y) - v) > T) cx++;
+          if (Math.abs(at(x, y + 1) - v) > T) cy++;
+        }
+      }
+      ex[by * bw + bx] = cx;
+      ey[by * bw + bx] = cy;
+    }
+  }
+  // Fenêtres de la taille d'un code-barres (couché ou debout).
+  const shapes = [
+    { w: Math.max(2, Math.round((height * 0.1) / B)), h: Math.max(3, Math.round((height * 0.2) / B)) },
+    { w: Math.max(3, Math.round((height * 0.2) / B)), h: Math.max(2, Math.round((height * 0.1) / B)) },
+  ];
+  let best: { x: number; score: number } | null = null;
+  const scores: number[] = [];
+  for (const s of shapes) {
+    for (let bx = 0; bx < bw; bx++) {
+      for (let by = 0; by + s.h <= bh; by += 1) {
+        let sx = 0;
+        let sy = 0;
+        for (let j = 0; j < s.h; j++) {
+          for (let i = 0; i < s.w; i++) {
+            const k = (by + j) * bw + ((bx + i) % bw);
+            sx += ex[k];
+            sy += ey[k];
+          }
+        }
+        // Dense ET orienté : on pénalise les contours dans l'autre direction (texte).
+        const score = Math.max(0, Math.max(sx, sy) - 1.5 * Math.min(sx, sy)) / (s.w * s.h);
+        scores.push(score);
+        if (!best || score > best.score) best = { x: ((bx + s.w / 2) * B) % width, score };
+      }
+    }
+  }
+  if (!best || best.score <= 0) return null;
+  const sorted = scores.sort((a, b) => a - b);
+  const typical = sorted[Math.floor(sorted.length * 0.9)] || 1e-6;
+  return { x: best.x, confidence: best.score / Math.max(typical, 0.05) };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Gray, activeSpan, estimateShift, findPeriod, median } from "@/lib/unwrap";
+import { Gray, activeSpan, estimateShift, findBarcode, findPeriod, median } from "@/lib/unwrap";
 
 /** Étiquette factice : motif qui ne se répète pas, périodique de période `period`. */
 function texture(x: number, y: number, period: number) {
@@ -40,5 +40,34 @@ describe("habillage déroulé", () => {
     expect(median([3, -1, 2])).toBe(2);
     expect(median([1, 2, 3, 4])).toBe(2.5);
     expect(median([])).toBe(0);
+  });
+});
+
+describe("repérage du code-barres", () => {
+  // Habillage factice : texte (contours dans les deux directions) + code-barres à barres horizontales.
+  function label(barcodeX: number, width = 600, height = 160) {
+    return image(width, height, (x, y) => {
+      const dx = (x - barcodeX + width) % width;
+      if (dx < 16 && y > 100 && y < 140) return (Math.floor(y * 0.9) * 7919) % 3 === 0 ? 20 : 235; // barres
+      const textish = (Math.floor(x / 3) * 31 + Math.floor(y / 3) * 17) % 7 === 0 && y < 90;
+      return textish ? 230 : 200;
+    });
+  }
+
+  it("le trouve où qu'il soit, même à cheval sur les bords", () => {
+    for (const bx of [40, 300, 592]) {
+      const found = findBarcode(label(bx));
+      expect(found).not.toBeNull();
+      const center = (bx + 8) % 600;
+      const dist = Math.min(Math.abs(found!.x - center), 600 - Math.abs(found!.x - center));
+      expect(dist).toBeLessThan(14);
+      expect(found!.confidence).toBeGreaterThan(2.5);
+    }
+  });
+
+  it("ne trouve rien de fiable sans code-barres", () => {
+    const plain = image(600, 160, (x, y) => ((Math.floor(x / 3) * 31 + Math.floor(y / 3) * 17) % 7 === 0 ? 230 : 200));
+    const found = findBarcode(plain);
+    expect(!found || found.confidence < 2.5).toBe(true);
   });
 });
