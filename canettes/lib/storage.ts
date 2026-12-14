@@ -60,22 +60,6 @@ export function commitDraft(draftId: string, canId: number): Photo[] {
   return out;
 }
 
-/** Enregistre l'habillage déroulé d'une canette (nom horodaté pour éviter le cache) et supprime l'ancien. */
-export function saveLabel(canId: number, jpeg: Buffer): string {
-  const dir = path.join(MEDIA_DIR, "cans", String(canId));
-  fs.mkdirSync(dir, { recursive: true });
-  removeLabelFiles(canId);
-  const name = `label-${Date.now()}.jpg`;
-  fs.writeFileSync(path.join(dir, name), jpeg);
-  return `cans/${canId}/${name}`;
-}
-
-export function removeLabelFiles(canId: number) {
-  const dir = path.join(MEDIA_DIR, "cans", String(canId));
-  if (!fs.existsSync(dir)) return;
-  for (const f of fs.readdirSync(dir)) if (/^label-\d+\.jpg$/.test(f)) fs.rmSync(path.join(dir, f), { force: true });
-}
-
 export function removeDraft(draftId: string) {
   if (!/^[0-9a-f-]{36}$/.test(draftId)) return;
   fs.rmSync(path.join(MEDIA_DIR, "drafts", draftId), { recursive: true, force: true });

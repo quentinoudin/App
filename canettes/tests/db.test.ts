@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  createCan, facets, findSimilar, getCan, incrementQuantity, listCans, setLabel, updateCan, useDatabase, vocabulary, deleteCan,
+  createCan, facets, findSimilar, getCan, incrementQuantity, listCans, updateCan, useDatabase, vocabulary, deleteCan,
 } from "@/lib/db";
 import { can } from "./helpers";
 
@@ -24,24 +24,6 @@ describe("stockage des canettes", () => {
     expect(incrementQuantity(id)).toBe(2);
     deleteCan(id);
     expect(getCan(id)).toBeNull();
-  });
-
-  it("enregistre et retire l'habillage déroulé", () => {
-    const id = createCan(can(), [], null);
-    expect(getCan(id)!.label).toBeNull();
-    setLabel(id, "cans/1/label-1.jpg");
-    expect(getCan(id)!.label).toBe("cans/1/label-1.jpg");
-    setLabel(id, null);
-    expect(getCan(id)!.label).toBeNull();
-  });
-
-  it("ajoute la colonne de l'habillage à une base existante", () => {
-    const old = new Database(":memory:");
-    useDatabase(old);
-    old.exec("ALTER TABLE cans DROP COLUMN label"); // base créée avant l'habillage
-    useDatabase(old);
-    const cols = (old.prepare("PRAGMA table_info(cans)").all() as { name: string }[]).map((c) => c.name);
-    expect(cols).toContain("label");
   });
 
   it("filtre, recherche et compte par facette", () => {

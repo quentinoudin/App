@@ -4,26 +4,22 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CanFields } from "@/lib/schema";
 import { CanForm, Vocab } from "./CanForm";
-import { LabelJob, LabelMaker } from "./LabelMaker";
 
 export function CanEditor({
   id,
   initial,
   photos,
-  label,
   vocab,
 }: {
   id: number;
   initial: CanFields;
   photos: { file: string; thumb: string }[];
-  label: string | null;
   vocab: Vocab;
 }) {
   const router = useRouter();
   const [fields, setFields] = useState(initial);
   const [status, setStatus] = useState<string | null>(null);
   const [current, setCurrent] = useState(0);
-  const [labelJob, setLabelJob] = useState<LabelJob | null>(null);
   const dirty = JSON.stringify(fields) !== JSON.stringify(initial);
 
   async function save() {
@@ -59,8 +55,6 @@ export function CanEditor({
           </div>
         </div>
       )}
-
-      <LabelMaker job={labelJob} onJob={setLabelJob} canId={id} existingUrl={label} photos={photos.map((p) => p.file)} />
 
       <CanForm value={fields} onChange={(f) => { setFields(f); setStatus(null); }} vocab={vocab} />
 
