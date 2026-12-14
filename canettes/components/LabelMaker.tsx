@@ -168,9 +168,6 @@ export function LabelMaker({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={view.url} alt="Habillage déroulé de la canette" onClick={chooseStart} />
           </div>
-          {view.complete && view.anchored === true && (
-            <p className="muted small">✓ Calé sur le code-barres, comme les autres canettes.</p>
-          )}
           {view.complete && view.anchored === false && (
             <p className="alert info small">
               Code-barres non trouvé. Touche « Choisir le début » pour que l&apos;habillage commence au même endroit que
