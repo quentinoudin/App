@@ -292,3 +292,8 @@ table.results td { white-space: nowrap; }
 }
 .settings .section p { margin: 6px 0 4px; }
 .setting-state { clear: both; margin-bottom: 8px; }
+
+/* Habillage déroulé */
+.label-maker h3 { margin: 0 0 8px; }
+.label-view { overflow-x: auto; border-radius: 10px; background: #eee; margin-bottom: 10px; -webkit-overflow-scrolling: touch; }
+.label-view img { display: block; height: 220px; width: auto; max-width: none; }

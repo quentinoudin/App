@@ -49,6 +49,18 @@ Les réglages sont stockés sur le serveur, dans `data/settings.json`, et ne par
 
 Pour tester l'interface sans clé API : `AI_MOCK=1 npm run dev`. L'analyse renvoie alors des fiches factices.
 
+### Habillage déroulé
+
+Sur la fiche d'une canette (et pendant l'ajout, si une vidéo a été prise), l'app reconstitue l'étiquette **à plat** à partir d'une vidéo de la canette qui fait un tour complet sur elle-même. Tout se calcule dans le téléphone, sans IA ni frais.
+
+Pour un bon résultat :
+- la canette tourne **sur elle-même** sans se déplacer (un petit plateau tournant motorisé est idéal) ;
+- le téléphone reste **immobile**, la canette remplit bien la hauteur de l'image ;
+- un tour complet en 5 à 15 secondes (un peu plus d'un tour, ce n'est pas grave) ;
+- lumière douce venant du côté, pour limiter les reflets sur l'alu.
+
+Si la vidéo ne couvre pas un tour entier, l'app le signale. L'habillage se télécharge depuis la fiche.
+
 ### Tester sur téléphone
 
 1. Le téléphone et l'ordinateur sont sur le **même Wi-Fi**.

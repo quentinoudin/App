@@ -12,7 +12,7 @@ const THUMB_MAX = 420;
 
 export type PreparedImage = { full: Blob; thumb: Blob; preview: string };
 
-function drawScaled(source: CanvasImageSource, w: number, h: number, max: number): HTMLCanvasElement {
+export function drawScaled(source: CanvasImageSource, w: number, h: number, max: number): HTMLCanvasElement {
   const scale = Math.min(1, max / Math.max(w, h));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(w * scale);
@@ -71,11 +71,8 @@ function sharpness(canvas: HTMLCanvasElement): number {
  * Extrait `count` images d'une vidéo (la canette qui tourne devant l'objectif) :
  * on découpe la vidéo en tranches et on garde l'image la plus nette de chaque tranche.
  */
-export async function extractVideoFrames(
-  file: File,
-  count = 6,
-  onProgress?: (done: number, total: number) => void,
-): Promise<PreparedImage[]> {
+/** Ouvre une vidéo prête à être parcourue image par image (marche aussi sur iPhone). */
+export async function openVideo(file: File): Promise<{ video: HTMLVideoElement; duration: number; close: () => void }> {
   const url = URL.createObjectURL(file);
   const video = document.createElement("video");
   video.muted = true;
@@ -88,7 +85,12 @@ export async function extractVideoFrames(
   document.body.appendChild(video);
   video.src = url;
   video.load();
-
+  const close = () => {
+    video.removeAttribute("src");
+    video.load();
+    video.remove();
+    URL.revokeObjectURL(url);
+  };
   try {
     await withTimeout(
       new Promise<void>((resolve, reject) => {
@@ -103,8 +105,21 @@ export async function extractVideoFrames(
     await video.play().catch(() => undefined);
     video.pause();
     if (!video.videoWidth || !video.videoHeight) throw new Error(UNREADABLE);
+  } catch (e) {
+    close();
+    throw e;
+  }
+  const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
+  return { video, duration, close };
+}
 
-    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
+export async function extractVideoFrames(
+  file: File,
+  count = 6,
+  onProgress?: (done: number, total: number) => void,
+): Promise<PreparedImage[]> {
+  const { video, duration, close } = await openVideo(file);
+  try {
     const candidatesPerSlice = 2;
     const slice = duration / count;
     const out: PreparedImage[] = [];
@@ -129,10 +144,7 @@ export async function extractVideoFrames(
     if (out.length === 0) throw new Error(UNREADABLE);
     return out;
   } finally {
-    video.removeAttribute("src");
-    video.load();
-    video.remove();
-    URL.revokeObjectURL(url);
+    close();
   }
 }
 
@@ -150,7 +162,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> 
 }
 
 /** Se place à l'instant t ; n'attend jamais plus de 4 s (certains téléphones n'envoient pas « seeked »). */
-function seek(video: HTMLVideoElement, t: number): Promise<void> {
+export function seek(video: HTMLVideoElement, t: number): Promise<void> {
   return new Promise((resolve) => {
     let timer: ReturnType<typeof setTimeout>;
     const done = () => {

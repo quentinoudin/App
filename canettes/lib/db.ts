@@ -29,6 +29,11 @@ export function useDatabase(instance: Database.Database) {
   db = instance;
 }
 
+function addColumn(d: Database.Database, table: string, column: string, type: string) {
+  const cols = d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === column)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+}
+
 function migrate(d: Database.Database) {
   const cols = FIELD_KEYS.map((k) => `${k} ${columnType(k)}`).join(",\n      ");
   d.exec(`
@@ -77,6 +82,7 @@ function migrate(d: Database.Database) {
       UNIQUE (case_id, model_id)
     );
   `);
+  addColumn(d, "cans", "label", "TEXT"); // habillage déroulé (chemin dans media)
 }
 
 function columnType(k: keyof CanFields): string {
@@ -117,6 +123,8 @@ export type CanRecord = {
   updated_at: string;
   fields: CanFields;
   photos: Photo[];
+  /** Habillage déroulé de la canette (chemin relatif dans media), s'il existe. */
+  label: string | null;
   ai: Extraction | null;
 };
 
@@ -174,6 +182,10 @@ export function setPhotos(id: number, photos: Photo[]) {
   })();
 }
 
+export function setLabel(id: number, label: string | null) {
+  getDb().prepare("UPDATE cans SET label = ?, updated_at = datetime('now') WHERE id = ?").run(label, id);
+}
+
 export function incrementQuantity(id: number): number {
   const d = getDb();
   d.prepare("UPDATE cans SET quantite = quantite + 1, updated_at = datetime('now') WHERE id = ?").run(id);
@@ -201,6 +213,7 @@ export function getCan(id: number): CanRecord | null {
     updated_at: String(row.updated_at),
     fields: fromRow(row),
     photos,
+    label: row.label ? String(row.label) : null,
     ai: row.ai_json ? JSON.parse(String(row.ai_json)) : null,
   };
 }

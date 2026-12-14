@@ -5,6 +5,7 @@ import { useState } from "react";
 import { CanFields, EMPTY_MANUAL, Extraction } from "@/lib/schema";
 import { CanForm, Vocab } from "./CanForm";
 import { PreparedImage, detectBarcode } from "./imageTools";
+import { LabelJob, LabelMaker, startLabelJob, uploadLabel } from "./LabelMaker";
 import { PhotoPicker, photosFormData } from "./PhotoPicker";
 
 type Similar = {
@@ -80,6 +81,7 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
   const [step, setStep] = useState<Step>({ name: "capture" });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [labelJob, setLabelJob] = useState<LabelJob | null>(null);
   async function analyze() {
     setError(null);
     setStep({ name: "analyzing" });
@@ -110,6 +112,12 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Enregistrement impossible");
       if (step.fields.emplacement) localStorage.setItem(LAST_PLACE_KEY, step.fields.emplacement);
+      if (labelJob) {
+        // L'habillage se fabrique pendant la relecture : on attend qu'il soit prêt.
+        setBusy("Finition de l'habillage…");
+        const label = await labelJob.promise.catch(() => null);
+        if (label) await uploadLabel(data.id, label.blob).catch(() => undefined);
+      }
       setStep({ name: "saved", id: data.id, label: canLabel(step.fields) });
       window.scrollTo({ top: 0 });
     } catch (e) {
@@ -140,6 +148,7 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
 
   function reset() {
     setImages([]);
+    setLabelJob(null);
     setError(null);
     setStep({ name: "capture" });
     window.scrollTo({ top: 0 });
@@ -242,6 +251,8 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
           vocab={vocab}
         />
 
+        <LabelMaker job={labelJob} onJob={setLabelJob} />
+
         <div className="bottom-bar">
           <button className="btn ghost" onClick={reset} disabled={!!busy}>
             Annuler
@@ -256,7 +267,7 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
 
   return (
     <>
-      <PhotoPicker images={images} onChange={setImages} disabled={!!busy} />
+      <PhotoPicker images={images} onChange={setImages} disabled={!!busy} onVideo={(f) => setLabelJob(startLabelJob(f))} />
       {error && <div className="alert">{error}</div>}
       {images.length > 0 && (
         <div className="bottom-bar">

@@ -20,7 +20,7 @@ export default async function CanPage({ params }: { params: Promise<{ id: string
         <h1>Canette n° {can.id}</h1>
       </header>
       <main className="page">
-        <CanEditor id={can.id} initial={can.fields} photos={photos} vocab={vocabulary()} />
+        <CanEditor id={can.id} initial={can.fields} photos={photos} label={mediaUrl(can.label)} vocab={vocabulary()} />
       </main>
     </>
   );
