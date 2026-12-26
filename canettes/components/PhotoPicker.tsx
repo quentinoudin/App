@@ -10,10 +10,13 @@ export function PhotoPicker({
   images,
   onChange,
   disabled,
+  onVideo,
 }: {
   images: PreparedImage[];
   onChange: (images: PreparedImage[]) => void;
   disabled?: boolean;
+  /** vidéo choisie (gardée pour fabriquer l'habillage et la 3D après l'enregistrement) */
+  onVideo?: (file: File) => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +36,7 @@ export function PhotoPicker({
       const added: PreparedImage[] = [];
       for (const file of Array.from(files)) {
         if (file.type.startsWith("video/")) {
+          onVideo?.(file);
           setBusy("Extraction des images de la vidéo…");
           added.push(...(await extractVideoFrames(file, 6, (d, t) => setBusy(`Extraction des images de la vidéo… ${d}/${t}`))));
         } else {
@@ -67,7 +71,8 @@ export function PhotoPicker({
     <div className="capture">
       <p className="hint">
         Prends <strong>4 à 6 photos</strong> : face, dos, les deux côtés, le dessus et <strong>le dessous</strong> (date).
-        Ou filme la canette en la faisant tourner lentement pendant 10 secondes.
+        Ou <strong>filme</strong> la canette posée au centre d&apos;un plateau tournant (un tour et quart, téléphone fixe) :
+        la vidéo sert aussi à créer l&apos;habillage et la canette 3D.
       </p>
 
       {input(photoInput, "image/*", { capture: "environment" })}

@@ -80,6 +80,28 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
   const [step, setStep] = useState<Step>({ name: "capture" });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [video, setVideo] = useState<File | null>(null);
+  const [labelUpload, setLabelUpload] = useState<{ progress: number; error?: string; done?: boolean } | null>(null);
+
+  /** Envoie la vidéo filmée pour fabriquer l'habillage et la 3D de la canette enregistrée. */
+  function sendVideo(canId: number, file: File) {
+    setLabelUpload({ progress: 0 });
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/cans/${canId}/habillage`);
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.upload.onprogress = (e) => e.lengthComputable && setLabelUpload({ progress: e.loaded / e.total });
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) setLabelUpload({ progress: 1, done: true });
+      else {
+        let msg = `Envoi refusé (${xhr.status})`;
+        try { msg = JSON.parse(xhr.responseText).error ?? msg; } catch { /* réponse non JSON */ }
+        setLabelUpload({ progress: 0, error: msg });
+      }
+    };
+    xhr.onerror = () => setLabelUpload({ progress: 0, error: "Envoi de la vidéo interrompu" });
+    xhr.send(file);
+  }
+
   async function analyze() {
     setError(null);
     setStep({ name: "analyzing" });
@@ -111,6 +133,7 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
       if (!res.ok) throw new Error(data.error ?? "Enregistrement impossible");
       if (step.fields.emplacement) localStorage.setItem(LAST_PLACE_KEY, step.fields.emplacement);
       setStep({ name: "saved", id: data.id, label: canLabel(step.fields) });
+      if (video) sendVideo(data.id, video);
       window.scrollTo({ top: 0 });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Enregistrement impossible");
@@ -140,6 +163,8 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
 
   function reset() {
     setImages([]);
+    setVideo(null);
+    setLabelUpload(null);
     setError(null);
     setStep({ name: "capture" });
     window.scrollTo({ top: 0 });
@@ -163,11 +188,25 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
           {step.increment ? `Exemplaire ajouté (${step.increment} au total)` : "Canette enregistrée"}
         </p>
         <p className="muted">{step.label}</p>
-        <button className="btn primary wide" onClick={reset}>
+        {labelUpload && (
+          <div className="label-progress wide-block">
+            {labelUpload.error ? (
+              <p className="label-error">Habillage 3D : {labelUpload.error}</p>
+            ) : labelUpload.done ? (
+              <p className="muted">🧊 Habillage et canette 3D en préparation (environ une minute) : visibles sur la fiche.</p>
+            ) : (
+              <>
+                <div className="bar"><span style={{ width: `${Math.round(labelUpload.progress * 100)}%` }} /></div>
+                <p className="muted">Envoi de la vidéo pour l&apos;habillage 3D… {Math.round(labelUpload.progress * 100)} % (reste sur cette page)</p>
+              </>
+            )}
+          </div>
+        )}
+        <button className="btn primary wide" onClick={reset} disabled={!!labelUpload && !labelUpload.done && !labelUpload.error}>
           📷 Ajouter la suivante
         </button>
         <Link className="btn wide" href={`/canette/${step.id}`}>
-          Voir la fiche
+          {labelUpload?.done ? "Voir la fiche et la 3D" : "Voir la fiche"}
         </Link>
         <Link className="btn ghost wide" href="/">
           Retour à la collection
@@ -256,7 +295,7 @@ export function AddFlow({ vocab }: { vocab: Vocab }) {
 
   return (
     <>
-      <PhotoPicker images={images} onChange={setImages} disabled={!!busy} />
+      <PhotoPicker images={images} onChange={setImages} disabled={!!busy} onVideo={setVideo} />
       {error && <div className="alert">{error}</div>}
       {images.length > 0 && (
         <div className="bottom-bar">

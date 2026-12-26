@@ -16,6 +16,9 @@ const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 // côté court limité à 1080 px : assez pour les petits textes, raisonnable en calcul
 const SCALE = "scale='if(gt(iw,ih),-2,min(1080,iw))':'if(gt(iw,ih),min(1080,ih),-2)'";
 
+// tous les habillages ont la même largeur : collection homogène
+// et les mêmes proportions (hauteur imprimée / tour d'une canette 33 cl)
+const OUT_W = 1600, OUT_H = 1248;
 const say = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 
 function run(args, input) {
@@ -111,8 +114,8 @@ async function main() {
     pano = acc.result();
   }
   const { img, width, height } = finish(pano, track.Hl, P);
-  await run(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${width}x${height}`, "-i", "pipe:0", "-q:v", "3", out], Buffer.from(img.buffer));
-  say({ done: { width, height } });
+  await run(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${width}x${height}`, "-i", "pipe:0", "-vf", `scale=${OUT_W}:${OUT_H}:flags=lanczos`, "-q:v", "2", out], Buffer.from(img.buffer));
+  say({ done: { width: OUT_W, height: OUT_H } });
 }
 
 main().catch((e) => {

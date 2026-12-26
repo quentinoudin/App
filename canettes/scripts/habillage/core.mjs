@@ -407,6 +407,13 @@ export function makeShiftEstimator(W, H, track) {
 }
 
 /** Longueur d'un tour (en pixels d'étiquette) à partir de la colonne centrale de chaque image. */
+/**
+ * Rapport hauteur imprimée / tour complet, mesuré sur une canette 33 cl.
+ * Toutes les canettes d'un même format sont fabriquées pareil : la longueur du
+ * tour est donc forcée dans une fenêtre étroite autour de Hl / RATIO.
+ */
+export const LABEL_RATIO = 0.79;
+
 export function findTurn(Sx, centers, Hl, Rsil) {
   // la canette peut tourner dans un sens ou dans l'autre : on part du minimum
   const { E, rows: nr, data } = centers, ns = 2 * E + 1;
@@ -438,7 +445,9 @@ export function findTurn(Sx, centers, Hl, Rsil) {
   while (x1 > 0 && ws[x1] < 0.2 * wmax) x1--;
   const total = x1 - x0;
   const circ0 = 2 * Math.PI * Rsil;
-  const lo = Math.round(0.85 * circ0), hiMax = Math.round(1.35 * circ0);
+  const expected = Hl / LABEL_RATIO;
+  const lo = Math.round(Math.max(0.85 * circ0, 0.9 * expected)), hiMax = Math.round(Math.min(1.35 * circ0, 1.1 * expected));
+  if (hiMax <= lo) throw new UnwrapError("Les proportions de la canette ne correspondent pas : cadrer la canette entière, debout, bien de face.");
   if (total < lo + 10) throw new UnwrapError("La vidéo ne montre pas un tour complet de la canette : filmer au moins un tour et quart.");
   const r0 = Math.round(0.04 * nr), r1 = Math.round(0.96 * nr);
   const colBlock = (x, win) => { const o = new Float32Array((r1 - r0) * win); let i = 0; for (let r = r0; r < r1; r++) for (let k = 0; k < win; k++) o[i++] = acc[r * Wp + x + k]; return o; };
@@ -560,17 +569,21 @@ export function makeRefiner(W, H, geo, Hl, P, ref, fine) {
 
 /** Coupe les rebords, commence au code-barres, renforce la netteté. */
 export function finish(pano, Hl, P) {
-  // lignes du rebord : peu saturées (alu)
-  const sat = new Float64Array(Hl);
-  for (let r = 0; r < Hl; r++) {
-    let s = 0;
-    for (let x = 0; x < P; x++) { const o = (r * P + x) * 3; s += Math.max(pano[o], pano[o + 1], pano[o + 2]) - Math.min(pano[o], pano[o + 1], pano[o + 2]); }
-    sat[r] = s / P;
+  // Rebords (alu, décor) : pour chaque colonne, première et dernière ligne imprimée
+  // (couleur saturée). On coupe au niveau où 85 % des colonnes sont déjà imprimées,
+  // plus une petite marge : aucun liseré ne reste, même si le bord ondule un peu.
+  const satAt = (r, x) => { const o = (r * P + x) * 3; return Math.max(pano[o], pano[o + 1], pano[o + 2]) - Math.min(pano[o], pano[o + 1], pano[o + 2]); };
+  const lim = Math.round(0.12 * Hl), tops = [], bots = [];
+  for (let x = 0; x < P; x += 2) {
+    let tt = 0; while (tt < lim && satAt(tt, x) < 70) tt++;
+    let bb = Hl - 1; while (bb > Hl - 1 - lim && satAt(bb, x) < 70) bb--;
+    if (tt < lim) tops.push(tt);
+    if (bb > Hl - 1 - lim) bots.push(bb);
   }
-  let t = 0; while (t < Hl * 0.08 && sat[t] < 90) t++;
-  let b = Hl; while (b > Hl * 0.92 && sat[b - 1] < 90) b--;
-  if (t >= Hl * 0.08) t = 0;
-  if (b <= Hl * 0.92) b = Hl;
+  const margin = Math.round(0.006 * Hl);
+  let t = (tops.length > P / 8 ? percentile(tops, 85) : 0) + margin;
+  let b = (bots.length > P / 8 ? percentile(bots, 15) : Hl - 1) - margin + 1;
+  if (b - t < 0.7 * Hl) { t = 0; b = Hl; }
   const h = b - t;
 
   // code-barres : beaucoup de contours horizontaux, peu de contours verticaux

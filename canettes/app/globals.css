@@ -305,3 +305,4 @@ table.results td { white-space: nowrap; }
 .can3d { flex: 1; min-height: 0; touch-action: none; }
 .can3d canvas { display: block; }
 .hint3d { text-align: center; color: #ddd; opacity: .65; font-size: 13px; margin: 6px 0 calc(10px + env(safe-area-inset-bottom)); }
+.wide-block { width: 100%; max-width: 360px; }
