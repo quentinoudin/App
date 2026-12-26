@@ -403,7 +403,7 @@ export function makeShiftEstimator(W, H, track) {
     finish() {
       const Sx = Float64Array.from(S);
       const total = Sx[Sx.length - 1];
-      if (Math.abs(total) < 0.5 * R) throw new UnwrapError(`La canette ne tourne presque pas : rotation mesurée ${(Math.abs(total) / (2 * Math.PI * R)).toFixed(2)} tour. Causes possibles : plateau tournant à l'arrêt, objet sans motif imprimé (verre transparent, alu nu) que le suivi ne peut pas accrocher, ou vidéo floue. Solution : vérifiez que le plateau tourne et filmez au moins un tour et quart.`);
+      if (Math.abs(total) < 0.5 * R) throw new UnwrapError(`La canette ne tourne presque pas : rotation mesurée ${fr(Math.abs(total) / (2 * Math.PI * R))} tour. Causes possibles : plateau tournant à l'arrêt, objet sans motif imprimé (verre transparent, alu nu) que le suivi ne peut pas accrocher, ou vidéo floue. Solution : vérifiez que le plateau tourne et filmez au moins un tour et quart.`);
       return { Sx, centers: { E, rows: crow.length, data: centers } };
     },
   };
