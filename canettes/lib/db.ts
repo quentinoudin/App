@@ -87,7 +87,7 @@ function migrate(d: Database.Database) {
   }
   // un traitement interrompu (serveur arrêté) ne reprendra pas tout seul
   d.prepare(
-    "UPDATE cans SET label_status = 'error', label_error = 'Traitement interrompu (serveur redémarré) : relancez-le.' WHERE label_status IN ('queued', 'processing')",
+    "UPDATE cans SET label_status = CASE WHEN label_file IS NOT NULL THEN 'done' ELSE 'error' END, label_error = 'Traitement interrompu (serveur redémarré) : relancez-le.' WHERE label_status IN ('queued', 'processing')",
   ).run();
 }
 

@@ -1,7 +1,7 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { getCan, setLabel } from "./db";
+import { getCan, getLabel, setLabel } from "./db";
 import { formatFor } from "./canFormats";
 import { MEDIA_DIR } from "./storage";
 
@@ -88,11 +88,12 @@ function runJob({ canId, version }: Job): Promise<void> {
           finished = true;
           // on remplace l'ancien habillage (nom versionné : pas de cache périmé)
           for (const f of fs.readdirSync(labelDir(canId)))
-            if (/^habillage_\d+\.jpg$/.test(f) && f !== path.basename(out)) fs.rmSync(path.join(labelDir(canId), f), { force: true });
+            if (/^habillage_\d+(_vue\d)?\.jpg$/.test(f) && !f.startsWith(path.basename(out, ".jpg"))) fs.rmSync(path.join(labelDir(canId), f), { force: true });
+          makeViews(out);
           setLabel(canId, { status: "done", progress: 1, step: null, error: null, file: rel, width: msg.done.width, height: msg.done.height });
         } else if (msg.error) {
           finished = true;
-          setLabel(canId, { status: "error", step: null, error: msg.error });
+          fail(canId, msg.error);
         } else if (msg.progress !== undefined) {
           setLabel(canId, msg.step ? { progress: msg.progress, step: msg.step } : { progress: msg.progress });
         }
@@ -100,14 +101,41 @@ function runJob({ canId, version }: Job): Promise<void> {
     });
     child.on("error", (e) => {
       finished = true;
-      setLabel(canId, { status: "error", step: null, error: `Impossible de lancer le traitement : ${e.message}` });
+      fail(canId, `Impossible de lancer le traitement : ${e.message}`);
       resolve();
     });
     child.on("close", () => {
-      if (!finished) setLabel(canId, { status: "error", step: null, error: `Le traitement s'est arrêté. ${stderr.join("").slice(-300)}` });
+      if (!finished) fail(canId, `Le traitement s'est arrêté. ${stderr.join("").slice(-300)}`);
       // la vidéo source n'est plus utile (elle est lourde)
       fs.rmSync(videoPath(canId), { force: true });
       resolve();
     });
   });
+}
+
+/**
+ * Trois vues de la canette tirées de l'habillage (il commence toujours au code-barres) :
+ * 1. la face « Coca-Cola goût original », 2. le thème / la série, 3. le texte.
+ */
+export const VIEW_NAMES = ["Face Coca-Cola", "Thème / série", "Textes"];
+const VIEW_SPANS = [[0.32, 0.68], [0.64, 1.0], [0.0, 0.36]];
+
+export function viewFiles(labelFile: string) {
+  return VIEW_SPANS.map((_, i) => labelFile.replace(/\.jpg$/, `_vue${i + 1}.jpg`));
+}
+
+function makeViews(out: string) {
+  const files = viewFiles(out);
+  const args = ["-v", "error", "-y", "-i", out];
+  VIEW_SPANS.forEach(([a, b], i) => {
+    args.push("-vf", `crop=iw*${(b - a).toFixed(3)}:ih:iw*${a}:0`, "-q:v", "2", files[i]);
+  });
+  spawnSync(ffmpegPath(), args, { stdio: "ignore" });
+}
+
+/** Échec : on garde l'habillage précédent s'il existe. */
+function fail(canId: number, error: string) {
+  const prev = getLabel(canId);
+  const keep = !!prev.file && fs.existsSync(path.join(MEDIA_DIR, prev.file));
+  setLabel(canId, { status: keep ? "done" : "error", step: null, error });
 }

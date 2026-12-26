@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LabelState } from "@/lib/db";
+import { ShareButton } from "./ShareButton";
 
 /** Habillage déroulé + accès à la 3D, sur la fiche d'une canette. */
 export function LabelSection({ id, initial, mediaBase }: { id: number; initial: LabelState; mediaBase: string }) {
@@ -61,6 +62,7 @@ export function LabelSection({ id, initial, mediaBase }: { id: number; initial: 
           </a>
           <div className="label-actions">
             <Link href={`/canette/${id}/3d`} className="btn primary">Voir en 3D</Link>
+            <ShareButton label="Partager l'habillage" title="Habillage" files={[`${mediaBase}${label.file}`]} />
             <button className="btn small ghost" onClick={() => input.current?.click()}>Refaire (filmer ou photothèque)</button>
             <button className="btn small ghost" onClick={remove}>Supprimer</button>
           </div>

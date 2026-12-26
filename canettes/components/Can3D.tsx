@@ -17,7 +17,7 @@ export function Can3D({ labelUrl, aspect, diameter }: { labelUrl: string; aspect
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(el.clientWidth, el.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -52,7 +52,7 @@ export function Can3D({ labelUrl, aspect, diameter }: { labelUrl: string; aspect
     controls.minDistance = H * 0.8;
     controls.maxDistance = H * 5;
     controls.autoRotate = true;
-    controls.autoRotateSpeed = 1.6;
+    controls.autoRotateSpeed = -1.6; // de gauche à droite
     const stopAuto = () => { controls.autoRotate = false; };
     controls.addEventListener("start", stopAuto);
     const toggle = () => { controls.autoRotate = !controls.autoRotate; };

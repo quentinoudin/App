@@ -187,3 +187,9 @@ export const FIELD_LABELS: Record<keyof CanFields, string> = {
 };
 
 export const FIELD_KEYS = Object.keys(FIELD_LABELS) as (keyof CanFields)[];
+
+/** Titre lisible d'une canette : goût · série · personnage. */
+export function canTitle(f: Partial<Pick<CanFields, "gout" | "gamme" | "serie" | "collection" | "personnage_ou_sujet">>, id?: number) {
+  const t = [f.gout ?? f.gamme, f.serie ?? f.collection, f.personnage_ou_sujet].filter(Boolean).join(" · ");
+  return t || (id ? `Canette n° ${id}` : "Canette");
+}

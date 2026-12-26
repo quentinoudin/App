@@ -306,3 +306,6 @@ table.results td { white-space: nowrap; }
 .can3d canvas { display: block; }
 .hint3d { text-align: center; color: #ddd; opacity: .65; font-size: 13px; margin: 6px 0 calc(10px + env(safe-area-inset-bottom)); }
 .wide-block { width: 100%; max-width: 360px; }
+.caption { text-align: center; font-weight: 600; margin: 6px 0 0; }
+.share-row { display: flex; justify-content: center; margin: 10px 0; }
+.share3d { display: flex; justify-content: center; }
