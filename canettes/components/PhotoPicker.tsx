@@ -75,16 +75,16 @@ export function PhotoPicker({
         la vidéo sert aussi à créer l&apos;habillage et la canette 3D.
       </p>
 
-      {input(photoInput, "image/*", { capture: "environment" })}
-      {input(videoInput, "video/*", { capture: "environment" })}
+      {input(photoInput, "image/*", { multiple: true })}
+      {input(videoInput, "video/*")}
       {input(galleryInput, "image/*,video/*", { multiple: true, "data-testid": "gallery-input" })}
 
       <div className="capture-buttons">
         <button className="btn primary big-btn" onClick={() => photoInput.current?.click()} disabled={off}>
-          📷 Prendre une photo
+          📷 Photos (appareil ou photothèque)
         </button>
         <button className="btn big-btn" onClick={() => videoInput.current?.click()} disabled={off}>
-          🎥 Filmer la canette
+          🎥 Vidéo (filmer ou photothèque)
         </button>
         <button className="btn ghost" onClick={() => galleryInput.current?.click()} disabled={off}>
           🖼️ Choisir dans la galerie

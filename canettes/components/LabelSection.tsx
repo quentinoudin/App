@@ -61,7 +61,7 @@ export function LabelSection({ id, initial, mediaBase }: { id: number; initial: 
           </a>
           <div className="label-actions">
             <Link href={`/canette/${id}/3d`} className="btn primary">Voir en 3D</Link>
-            <button className="btn small ghost" onClick={() => input.current?.click()}>Refaire avec une autre vidéo</button>
+            <button className="btn small ghost" onClick={() => input.current?.click()}>Refaire (filmer ou photothèque)</button>
             <button className="btn small ghost" onClick={remove}>Supprimer</button>
           </div>
         </>
@@ -84,7 +84,7 @@ export function LabelSection({ id, initial, mediaBase }: { id: number; initial: 
             Posez la canette <strong>au centre d&apos;un plateau tournant</strong>, téléphone fixe à environ 25 cm,
             canette entière dans l&apos;image, et filmez <strong>au moins un tour et quart</strong>, bien éclairé.
           </p>
-          <button className="btn primary wide" onClick={() => input.current?.click()}>🎥 Créer l&apos;habillage à partir d&apos;une vidéo</button>
+          <button className="btn primary wide" onClick={() => input.current?.click()}>🎥 Créer l&apos;habillage : filmer ou choisir une vidéo</button>
         </>
       )}
       {(error || label.status === "error") && <p className="label-error">{error ?? label.error}</p>}
