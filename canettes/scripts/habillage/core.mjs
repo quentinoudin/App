@@ -607,7 +607,23 @@ export function finish(pano, Hl, P) {
       sy += colY[(x + ex) % P] - colY[x]; sx += colX[(x + ex) % P] - colX[x];
     }
   }
-  const start = ((Math.round(best.x - 0.06 * P) % P) + P) % P;
+  // Coupe : dans la zone juste avant le code-barres, à l'endroit le plus « vide »
+  // (aplat de couleur), pour ne jamais couper un bloc de texte en deux.
+  const detail = new Float64Array(P);
+  for (let r = 2; r < h - 2; r += 3) for (let x = 0; x < P; x++) {
+    const g = gray(r, x);
+    if (Math.abs(gray(r, x + 1) - g) > 25 || Math.abs(gray(r + 1, x) - g) > 25) detail[x]++;
+  }
+  const hw = Math.max(3, Math.round(0.012 * P));
+  const bx = Math.round(best.x - ex / 2); // bord gauche du code-barres
+  let cut = { c: Infinity, x: bx - Math.round(0.03 * P) };
+  for (let d = Math.round(0.015 * P); d <= Math.round(0.45 * P); d++) {
+    let sum = 0;
+    for (let k = -hw; k <= hw; k++) sum += detail[(((bx - d + k) % P) + P) % P];
+    const c = sum * (1 + (0.6 * d) / P);
+    if (c < cut.c) cut = { c, x: bx - d };
+  }
+  const start = ((cut.x % P) + P) % P;
 
   const out = new Float32Array(h * P * 3);
   for (let r = 0; r < h; r++) for (let x = 0; x < P; x++) {

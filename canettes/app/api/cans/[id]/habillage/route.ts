@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { getCan, getLabel, setLabel } from "@/lib/db";
-import { enqueueLabel, labelDir, videoPath, viewFiles } from "@/lib/habillage";
+import { enqueueLabel, labelDir, videoPath } from "@/lib/habillage";
 import { MEDIA_DIR } from "@/lib/storage";
 import path from "node:path";
 
@@ -62,7 +62,16 @@ export async function DELETE(_req: Request, ctx: Ctx) {
   if (!id) return Response.json({ error: "Introuvable" }, { status: 404 });
   const st = getLabel(id);
   if (st.status === "queued" || st.status === "processing") return Response.json({ error: "Traitement en cours." }, { status: 409 });
-  if (st.file) for (const f of [st.file, ...viewFiles(st.file)]) fs.rmSync(path.join(MEDIA_DIR, f), { force: true });
+  if (st.file) fs.rmSync(path.join(MEDIA_DIR, st.file), { force: true });
   setLabel(id, { status: "none", progress: 0, step: null, error: null, file: null, width: null, height: null });
+  return Response.json(getLabel(id));
+}
+
+/** Validation de l'habillage : la canette 3D est alors créée. */
+export async function PATCH(_req: Request, ctx: Ctx) {
+  const id = await canId(ctx);
+  if (!id) return Response.json({ error: "Introuvable" }, { status: 404 });
+  if (getLabel(id).status !== "review") return Response.json({ error: "Rien à valider." }, { status: 409 });
+  setLabel(id, { status: "done", error: null });
   return Response.json(getLabel(id));
 }

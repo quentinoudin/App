@@ -6,8 +6,9 @@ import { CanFields } from "@/lib/schema";
 import type { LabelState } from "@/lib/db";
 import { CanForm, Vocab } from "./CanForm";
 import { LabelSection } from "./LabelSection";
-import { ShareButton } from "./ShareButton";
-import { FIELD_LABELS, canTitle } from "@/lib/schema";
+import { FileActions } from "./ShareButton";
+import { ficheImage } from "./ficheImage";
+import { canTitle } from "@/lib/schema";
 
 export function CanEditor({
   id,
@@ -51,7 +52,6 @@ export function CanEditor({
         <div className="viewer">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={photos[current].file} alt="" className="main-photo" />
-          {photos[current].caption && <p className="caption">{photos[current].caption}</p>}
           <div className="strip">
             {photos.map((p, i) => (
               <button key={p.thumb} className={i === current ? "on" : ""} onClick={() => setCurrent(i)}>
@@ -64,16 +64,14 @@ export function CanEditor({
       )}
 
       <div className="share-row">
-        <ShareButton
-          label="Partager la fiche"
-          className="btn"
+        <FileActions
+          what="la fiche"
           title={canTitle(fields, id)}
-          text={ficheText(fields)}
-          files={[...(label.status === "done" && label.file ? [`/api/media/${label.file}`] : []), ...photos.map((p) => p.file)].slice(0, 8)}
+          files={async () => [await ficheImage(canTitle(fields, id), fields, label.file && label.status !== "none" ? `/api/media/${label.file}` : photos[0]?.file ?? null)]}
         />
       </div>
 
-      <LabelSection id={id} initial={label} mediaBase="/api/media/" />
+      <LabelSection id={id} initial={label} mediaBase="/api/media/" title={canTitle(fields, id)} />
 
       <CanForm value={fields} onChange={(f) => { setFields(f); setStatus(null); }} vocab={vocab} />
 
@@ -91,14 +89,3 @@ export function CanEditor({
   );
 }
 
-/** Texte de la fiche : uniquement les champs remplis. */
-function ficheText(f: CanEditorFields) {
-  return (Object.keys(FIELD_LABELS) as (keyof CanEditorFields)[])
-    .filter((k) => f[k] !== null && f[k] !== undefined && f[k] !== "" && !(Array.isArray(f[k]) && !(f[k] as unknown[]).length))
-    .map((k) => {
-      const v = f[k];
-      return `${FIELD_LABELS[k]} : ${typeof v === "boolean" ? (v ? "oui" : "non") : Array.isArray(v) ? v.join(", ") : v}`;
-    })
-    .join("\n");
-}
-type CanEditorFields = Parameters<typeof canTitle>[0] & Record<keyof typeof FIELD_LABELS, unknown>;

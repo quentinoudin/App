@@ -309,3 +309,5 @@ table.results td { white-space: nowrap; }
 .caption { text-align: center; font-weight: 600; margin: 6px 0 0; }
 .share-row { display: flex; justify-content: center; margin: 10px 0; }
 .share3d { display: flex; justify-content: center; }
+.file-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
+.small-note { font-size: 13px; width: 100%; text-align: center; margin: 4px 0 0; }

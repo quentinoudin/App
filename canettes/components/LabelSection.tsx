@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LabelState } from "@/lib/db";
-import { ShareButton } from "./ShareButton";
+import { FileActions } from "./ShareButton";
 
 /** Habillage déroulé + accès à la 3D, sur la fiche d'une canette. */
-export function LabelSection({ id, initial, mediaBase }: { id: number; initial: LabelState; mediaBase: string }) {
+export function LabelSection({ id, initial, mediaBase, title }: { id: number; initial: LabelState; mediaBase: string; title: string }) {
   const [label, setLabel] = useState(initial);
   const [upload, setUpload] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +45,11 @@ export function LabelSection({ id, initial, mediaBase }: { id: number; initial: 
     xhr.send(file);
   }
 
+  async function validate() {
+    const res = await fetch(`/api/cans/${id}/habillage`, { method: "PATCH" });
+    if (res.ok) setLabel(await res.json());
+  }
+
   async function remove() {
     if (!confirm("Supprimer l'habillage de cette canette ?")) return;
     const res = await fetch(`/api/cans/${id}/habillage`, { method: "DELETE" });
@@ -54,7 +59,17 @@ export function LabelSection({ id, initial, mediaBase }: { id: number; initial: 
   return (
     <section className="label-section">
       <h2>Habillage et canette 3D</h2>
-      {label.status === "done" && label.file ? (
+      {label.status === "review" && label.file ? (
+        <>
+          <p><strong>Vérifiez l&apos;habillage</strong> : il doit montrer un tour complet, net, sans morceau répété ni coupé.</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`${mediaBase}${label.file}`} alt="Habillage déroulé" className="label-img" />
+          <div className="label-actions">
+            <button className="btn primary" onClick={validate}>✓ C&apos;est bon : créer la canette 3D</button>
+            <button className="btn small ghost" onClick={() => input.current?.click()}>✗ Refaire avec une autre vidéo</button>
+          </div>
+        </>
+      ) : label.status === "done" && label.file ? (
         <>
           <a href={`${mediaBase}${label.file}`} target="_blank" rel="noreferrer">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -62,10 +77,11 @@ export function LabelSection({ id, initial, mediaBase }: { id: number; initial: 
           </a>
           <div className="label-actions">
             <Link href={`/canette/${id}/3d`} className="btn primary">Voir en 3D</Link>
-            <ShareButton label="Partager l'habillage" title="Habillage" files={[`${mediaBase}${label.file}`]} />
+
             <button className="btn small ghost" onClick={() => input.current?.click()}>Refaire (filmer ou photothèque)</button>
             <button className="btn small ghost" onClick={remove}>Supprimer</button>
           </div>
+          <FileActions what="l'habillage" title={`${title} - habillage`} files={[`${mediaBase}${label.file}`]} />
         </>
       ) : busy ? (
         <div className="label-progress">

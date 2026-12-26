@@ -92,7 +92,7 @@ function migrate(d: Database.Database) {
 }
 
 export type LabelState = {
-  status: "none" | "queued" | "processing" | "done" | "error";
+  status: "none" | "queued" | "processing" | "review" | "done" | "error";
   progress: number;
   step: string | null;
   error: string | null;

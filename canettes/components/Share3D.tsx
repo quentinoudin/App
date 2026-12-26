@@ -1,13 +1,12 @@
 "use client";
 
-import { ShareButton } from "./ShareButton";
+import { FileActions } from "./ShareButton";
 
-/** Partage de la vue 3D telle qu'elle est affichée à l'écran. */
+/** Image de la canette 3D telle qu'elle est affichée. */
 export function Share3D({ title }: { title: string }) {
   return (
-    <ShareButton
-      label="Partager la 3D"
-      className="btn small"
+    <FileActions
+      what="la 3D"
       title={title}
       files={async () => {
         const c = document.querySelector<HTMLCanvasElement>(".can3d canvas");
