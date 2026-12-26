@@ -117,3 +117,17 @@ app/api/           routes : analyse, canettes, photos, export
 ```
 
 Tests : `npm test`.
+
+## Habillage déroulé et canette 3D
+
+Sur la fiche d'une canette, **« Créer l'habillage à partir d'une vidéo »** :
+
+- canette **au centre d'un plateau tournant**, téléphone **fixe** à ~25 cm, canette entière dans l'image ;
+- filmer **au moins un tour et quart**, bien éclairé (lumière du jour, sans reflet direct), en 4K si possible ;
+- le serveur calcule l'habillage en arrière-plan (environ une minute), puis le bouton **« Voir en 3D »** apparaît.
+
+Le calcul est dans `scripts/habillage/` (JavaScript pur, lancé dans un processus séparé).
+ffmpeg est fourni par le paquet `ffmpeg-static` (rien à installer) ; pour utiliser un autre ffmpeg,
+définir la variable d'environnement `FFMPEG_PATH`. La vidéo source est supprimée après le traitement.
+
+Test en ligne de commande : `node scripts/habillage/unwrap.mjs ma_video.mp4 habillage.jpg`

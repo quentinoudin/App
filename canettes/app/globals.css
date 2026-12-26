@@ -292,3 +292,16 @@ table.results td { white-space: nowrap; }
 }
 .settings .section p { margin: 6px 0 4px; }
 .setting-state { clear: both; margin-bottom: 8px; }
+
+/* ---------- Habillage et 3D ---------- */
+.label-section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin: 16px 0; }
+.label-section h2 { font-size: 18px; margin: 0 0 10px; }
+.label-img { width: 100%; height: auto; border-radius: 8px; }
+.label-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+.label-progress .bar { height: 10px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.label-progress .bar span { display: block; height: 100%; background: var(--red); transition: width .4s; }
+.label-error { color: var(--red); font-weight: 600; }
+.page3d { display: flex; flex-direction: column; height: 100dvh; background: radial-gradient(ellipse at 50% 35%, #4a4d57 0%, #1d1f25 60%, #0d0e11 100%); }
+.can3d { flex: 1; min-height: 0; touch-action: none; }
+.can3d canvas { display: block; }
+.hint3d { text-align: center; color: #ddd; opacity: .65; font-size: 13px; margin: 6px 0 calc(10px + env(safe-area-inset-bottom)); }

@@ -77,6 +77,53 @@ function migrate(d: Database.Database) {
       UNIQUE (case_id, model_id)
     );
   `);
+  // Habillage déroulé (ajouté après coup : colonnes créées si absentes)
+  const existing = new Set((d.prepare("PRAGMA table_info(cans)").all() as { name: string }[]).map((c) => c.name));
+  for (const [name, type] of [
+    ["label_status", "TEXT"], ["label_progress", "REAL"], ["label_step", "TEXT"], ["label_error", "TEXT"],
+    ["label_file", "TEXT"], ["label_width", "INTEGER"], ["label_height", "INTEGER"],
+  ] as const) {
+    if (!existing.has(name)) d.exec(`ALTER TABLE cans ADD COLUMN ${name} ${type}`);
+  }
+  // un traitement interrompu (serveur arrêté) ne reprendra pas tout seul
+  d.prepare(
+    "UPDATE cans SET label_status = 'error', label_error = 'Traitement interrompu (serveur redémarré) : relancez-le.' WHERE label_status IN ('queued', 'processing')",
+  ).run();
+}
+
+export type LabelState = {
+  status: "none" | "queued" | "processing" | "done" | "error";
+  progress: number;
+  step: string | null;
+  error: string | null;
+  file: string | null;
+  width: number | null;
+  height: number | null;
+};
+
+export function getLabel(id: number): LabelState {
+  const r = getDb()
+    .prepare("SELECT label_status, label_progress, label_step, label_error, label_file, label_width, label_height FROM cans WHERE id = ?")
+    .get(id) as Record<string, unknown> | undefined;
+  return {
+    status: ((r?.label_status as string) || "none") as LabelState["status"],
+    progress: Number(r?.label_progress ?? 0),
+    step: (r?.label_step as string) ?? null,
+    error: (r?.label_error as string) ?? null,
+    file: (r?.label_file as string) ?? null,
+    width: (r?.label_width as number) ?? null,
+    height: (r?.label_height as number) ?? null,
+  };
+}
+
+const LABEL_COLS = { status: "label_status", progress: "label_progress", step: "label_step", error: "label_error", file: "label_file", width: "label_width", height: "label_height" } as const;
+
+export function setLabel(id: number, patch: Partial<LabelState>) {
+  const keys = Object.keys(patch) as (keyof LabelState)[];
+  if (!keys.length) return;
+  getDb()
+    .prepare(`UPDATE cans SET ${keys.map((k) => `${LABEL_COLS[k]} = @${k}`).join(", ")} WHERE id = @id`)
+    .run({ ...patch, id });
 }
 
 function columnType(k: keyof CanFields): string {
@@ -118,6 +165,7 @@ export type CanRecord = {
   fields: CanFields;
   photos: Photo[];
   ai: Extraction | null;
+  label: LabelState;
 };
 
 export type CanSummary = {
@@ -202,6 +250,7 @@ export function getCan(id: number): CanRecord | null {
     fields: fromRow(row),
     photos,
     ai: row.ai_json ? JSON.parse(String(row.ai_json)) : null,
+    label: getLabel(id),
   };
 }
 

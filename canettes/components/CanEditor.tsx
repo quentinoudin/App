@@ -3,14 +3,18 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CanFields } from "@/lib/schema";
+import type { LabelState } from "@/lib/db";
 import { CanForm, Vocab } from "./CanForm";
+import { LabelSection } from "./LabelSection";
 
 export function CanEditor({
   id,
   initial,
   photos,
   vocab,
+  label,
 }: {
+  label: LabelState;
   id: number;
   initial: CanFields;
   photos: { file: string; thumb: string }[];
@@ -55,6 +59,8 @@ export function CanEditor({
           </div>
         </div>
       )}
+
+      <LabelSection id={id} initial={label} mediaBase="/api/media/" />
 
       <CanForm value={fields} onChange={(f) => { setFields(f); setStatus(null); }} vocab={vocab} />
 

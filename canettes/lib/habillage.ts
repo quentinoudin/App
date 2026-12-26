@@ -1,0 +1,110 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { setLabel } from "./db";
+import { MEDIA_DIR } from "./storage";
+
+/**
+ * Habillage déroulé : le calcul (scripts/habillage/unwrap.mjs) tourne dans un
+ * processus Node séparé pour ne pas bloquer l'appli. Une seule vidéo à la fois,
+ * les suivantes attendent leur tour.
+ */
+
+function ffmpegPath(): string {
+  if (process.env.FFMPEG_PATH) return process.env.FFMPEG_PATH;
+  try {
+    // ffmpeg fourni par le paquet npm ffmpeg-static (Windows, Mac, Linux)
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const p = require("ffmpeg-static") as string | null;
+    if (p && fs.existsSync(p)) return p;
+  } catch {
+    /* pas installé : on essaie celui du système */
+  }
+  return "ffmpeg";
+}
+
+export function labelDir(canId: number) {
+  return path.join(MEDIA_DIR, "cans", String(canId));
+}
+
+export function videoPath(canId: number) {
+  return path.join(labelDir(canId), "habillage_source.video");
+}
+
+type Job = { canId: number; version: number };
+const queue: Job[] = [];
+let running = false;
+
+export function enqueueLabel(canId: number) {
+  const version = Date.now();
+  setLabel(canId, { status: "queued", progress: 0, step: "En attente", error: null });
+  queue.push({ canId, version });
+  void pump();
+}
+
+async function pump() {
+  if (running) return;
+  const job = queue.shift();
+  if (!job) return;
+  running = true;
+  try {
+    await runJob(job);
+  } finally {
+    running = false;
+    void pump();
+  }
+}
+
+function runJob({ canId, version }: Job): Promise<void> {
+  return new Promise((resolve) => {
+    const rel = `cans/${canId}/habillage_${version}.jpg`;
+    const out = path.join(MEDIA_DIR, rel);
+    const script = path.join(/*turbopackIgnore: true*/ process.cwd(), "scripts", "habillage", "unwrap.mjs");
+    setLabel(canId, { status: "processing", progress: 0, step: "Démarrage" });
+    const child = spawn(process.execPath, [script, videoPath(canId), out], {
+      env: { ...process.env, FFMPEG_PATH: ffmpegPath() },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let buf = "";
+    let finished = false;
+    const stderr: string[] = [];
+    child.stderr.on("data", (d) => stderr.push(String(d)));
+    child.stdout.on("data", (d) => {
+      buf += String(d);
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 1);
+        let msg: { progress?: number; step?: string; done?: { width: number; height: number }; error?: string };
+        try {
+          msg = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (msg.done) {
+          finished = true;
+          // on remplace l'ancien habillage (nom versionné : pas de cache périmé)
+          for (const f of fs.readdirSync(labelDir(canId)))
+            if (/^habillage_\d+\.jpg$/.test(f) && f !== path.basename(out)) fs.rmSync(path.join(labelDir(canId), f), { force: true });
+          setLabel(canId, { status: "done", progress: 1, step: null, error: null, file: rel, width: msg.done.width, height: msg.done.height });
+        } else if (msg.error) {
+          finished = true;
+          setLabel(canId, { status: "error", step: null, error: msg.error });
+        } else if (msg.progress !== undefined) {
+          setLabel(canId, msg.step ? { progress: msg.progress, step: msg.step } : { progress: msg.progress });
+        }
+      }
+    });
+    child.on("error", (e) => {
+      finished = true;
+      setLabel(canId, { status: "error", step: null, error: `Impossible de lancer le traitement : ${e.message}` });
+      resolve();
+    });
+    child.on("close", () => {
+      if (!finished) setLabel(canId, { status: "error", step: null, error: `Le traitement s'est arrêté. ${stderr.join("").slice(-300)}` });
+      // la vidéo source n'est plus utile (elle est lourde)
+      fs.rmSync(videoPath(canId), { force: true });
+      resolve();
+    });
+  });
+}
