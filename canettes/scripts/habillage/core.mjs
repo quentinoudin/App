@@ -113,6 +113,9 @@ function subpixelMin(errs, k) {
   return den > 0 ? (0.5 * (a - c)) / den : 0;
 }
 
+/** nombre décimal à la française */
+const fr = (x) => x.toFixed(2).replace(".", ",");
+
 export class UnwrapError extends Error {}
 
 // ---------------------------------------------------------------- géométrie
@@ -230,7 +233,7 @@ export function roughExtent(bc, H) {
   while (y0 < nrs - 1 && sm[y0] < thr) y0++;
   while (y1 > 0 && sm[y1] < thr) y1--;
   const top = y0 * rs, bot = y1 * rs;
-  if (bot - top < 0.25 * H) throw new UnwrapError("Canette introuvable dans la vidéo : elle doit être bien visible, debout, et tourner.");
+  if (bot - top < 0.25 * H) throw new UnwrapError(`Objet introuvable : aucune zone de l'image ne bouge assez (zone mobile de ${Math.round((100 * (bot - top)) / H)} % de la hauteur, il en faut au moins 25 %). Causes possibles : la canette ne tourne pas, elle est trop petite dans l'image (trop loin), ou le téléphone a bougé à sa place. Solution : rapprochez le téléphone (canette ≈ moitié de la hauteur de l'image) et posez-le, immobile.`);
   return { top, bot };
 }
 
@@ -321,7 +324,7 @@ export function analyseTrack(col, bc, ext, W, H, n) {
   }
   const Rsil = median([...RA, ...RB]);
   if (!(Rsil > 0.1 * W && Rsil < 0.49 * W) || A.inl < 0.5 || B.inl < 0.5)
-    throw new UnwrapError("Canette introuvable dans la vidéo : elle doit être bien visible, debout, au milieu de l'image.");
+    throw new UnwrapError(`Bords de la canette non détectés : largeur trouvée ${Math.round((200 * Rsil) / W)} % de l'image (attendu entre 20 et 98 %), bords fiables ${Math.round(100 * Math.min(A.inl, B.inl))} % du temps (il faut 50 %). Causes possibles : l'objet ne tourne pas, objet transparent ou très brillant (verre, miroir), fond de la même couleur que la canette, ou canette coupée par le bord de l'image. Solution : fond uni contrastant, éclairage doux sans reflet, canette entière et centrée.`);
 
   // haut et bas de l'étiquette : couleur saturée, sinon plus fort changement vertical
   const { bx, nb, rs, nrs, blocks } = bc;
@@ -358,7 +361,7 @@ export function analyseTrack(col, bc, ext, W, H, n) {
   const bot = fitSin(okFrac(botS) > 0.5 ? botS : botG, w).curve;
   const Hl = Math.round(median(Array.from(bot, (b, i) => b - top[i])) - (6 * H) / 1280);
   if (!(Hl > 0.5 * eh))
-    throw new UnwrapError("Impossible de trouver le haut et le bas de la canette : cadrer la canette entière, du couvercle au fond.");
+    throw new UnwrapError(`Haut et bas de l'impression non trouvés : hauteur imprimée mesurée ${Math.round((100 * Hl) / eh)} % de la hauteur de l'objet (il faut plus de 50 %). Causes possibles : le haut ou le bas de la canette sort de l'image, objet non imprimé (verre, alu nu), ou forme non cylindrique. Solution : cadrez la canette entière, du couvercle au fond, avec un peu de marge.`);
   return { YA, YB, cA, cB, RA, RB, top, bot, Hl, Rsil, T: A.T };
 }
 
@@ -400,7 +403,7 @@ export function makeShiftEstimator(W, H, track) {
     finish() {
       const Sx = Float64Array.from(S);
       const total = Sx[Sx.length - 1];
-      if (Math.abs(total) < 0.5 * R) throw new UnwrapError("La canette ne tourne pas assez dans la vidéo : il faut au moins un tour complet.");
+      if (Math.abs(total) < 0.5 * R) throw new UnwrapError(`La canette ne tourne presque pas : rotation mesurée ${(Math.abs(total) / (2 * Math.PI * R)).toFixed(2)} tour. Causes possibles : plateau tournant à l'arrêt, objet sans motif imprimé (verre transparent, alu nu) que le suivi ne peut pas accrocher, ou vidéo floue. Solution : vérifiez que le plateau tourne et filmez au moins un tour et quart.`);
       return { Sx, centers: { E, rows: crow.length, data: centers } };
     },
   };
@@ -449,8 +452,9 @@ export function findTurn(Sx, centers, Hl, Rsil, ratio = null) {
   const expected = ratio ? Hl / ratio : circ0;
   const tol = ratio ? 0.12 : 0.35;
   const lo = Math.round(Math.max(0.85 * circ0, (1 - tol) * expected)), hiMax = Math.round(Math.min(1.35 * circ0, (1 + tol) * expected));
-  if (hiMax <= lo) throw new UnwrapError("Les proportions de la canette ne correspondent pas : cadrer la canette entière, debout, bien de face.");
-  if (total < lo + 10) throw new UnwrapError("La vidéo ne montre pas un tour complet de la canette : filmer au moins un tour et quart.");
+  if (hiMax <= lo && ratio) return findTurn(Sx, centers, Hl, Rsil, null); // format de la fiche incohérent : on l'ignore
+  if (hiMax <= lo) throw new UnwrapError(`Proportions incompatibles avec le format indiqué sur la fiche : la hauteur imprimée mesurée donnerait un tour de ${Math.round(expected)} px, alors que la largeur de l'objet donne ${Math.round(circ0)} px. Causes possibles : le champ « Format » / « Volume » de la fiche est faux, ou ce n'est pas une canette (verre, bouteille). Solution : corrigez le format sur la fiche ou videz-le, puis relancez.`);
+  if (total < lo + 10) throw new UnwrapError(`Tour incomplet : la vidéo montre ${fr(total / expected)} tour de l'objet, il en faut au moins ${fr(lo / expected + 0.02)}. Causes possibles : vidéo arrêtée trop tôt, plateau trop lent, ou format de la fiche faux (un format trop grand fait croire à un tour plus long). Solution : filmez un tour et quart complet, et vérifiez le champ « Format ».`);
   const r0 = Math.round(0.04 * nr), r1 = Math.round(0.96 * nr);
   const colBlock = (x, win) => { const o = new Float32Array((r1 - r0) * win); let i = 0; for (let r = r0; r < r1; r++) for (let k = 0; k < win; k++) o[i++] = acc[r * Wp + x + k]; return o; };
   // Pour plusieurs positions de départ, meilleure longueur de tour ; on garde la médiane des mesures fiables.
@@ -471,7 +475,7 @@ export function findTurn(Sx, centers, Hl, Rsil, ratio = null) {
   }
   if (found.length) best = { score: 1, P: Math.round(median(found)) };
   if (process.env.UNWRAP_DEBUG) console.error("turn", JSON.stringify({ best, found, total, circ0 }));
-  if (best.score < 0.4) throw new UnwrapError("Impossible de raccorder le tour complet : la vidéo est peut-être floue, trop courte, ou la canette a bougé.");
+  if (best.score < 0.4) throw new UnwrapError(`Raccord du tour impossible : la fin du tour ne ressemble pas assez au début (ressemblance ${Math.round(100 * Math.max(0, best.score))} %, il faut 40 %). Causes possibles : la canette a glissé ou n'est pas au centre du plateau, reflets qui changent pendant la rotation, ou vidéo floue. Solution : canette bien centrée, lumière fixe et diffuse, téléphone posé.`);
   return best.P;
 }
 

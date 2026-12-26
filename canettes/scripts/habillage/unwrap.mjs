@@ -36,7 +36,7 @@ function run(args, input) {
 async function probe(video) {
   const buf = await run(["-v", "error", "-i", video, "-vf", SCALE, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "ppm", "pipe:1"]);
   const m = /^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(buf.subarray(0, 50).toString("latin1"));
-  if (!m) throw new UnwrapError("Vidéo illisible.");
+  if (!m) throw new UnwrapError("Vidéo illisible : le format du fichier n'est pas reconnu ou le fichier est abîmé. Solution : réessayez avec la vidéo d'origine de la photothèque (MP4 ou MOV).");
   return { W: +m[1], H: +m[2] };
 }
 
@@ -79,7 +79,7 @@ async function main() {
 
   const bc = makeBlockCollector(W, H);
   const n = await decode(video, W, H, (f, i) => { bc.add(f); if (i % 20 === 0) say({ progress: Math.min(0.09, i / 6000) }); });
-  if (n < 60) throw new UnwrapError("Vidéo trop courte : il faut au moins un tour complet de la canette.");
+  if (n < 60) throw new UnwrapError(`Vidéo trop courte : ${n} images (environ ${Math.round(n / 30)} s), il en faut au moins 60 (2 s). Solution : filmez un tour et quart complet de la canette.`);
   const ext = roughExtent(bc, H);
   step++; stepName("Repérage de la canette");
   const col = makeCollector(W, H, ext);

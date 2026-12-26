@@ -28,6 +28,12 @@ export async function GET(_req: Request, ctx: Ctx) {
 export async function POST(req: Request, ctx: Ctx) {
   const id = await canId(ctx);
   if (!id) return Response.json({ error: "Introuvable" }, { status: 404 });
+  const fmt = getCan(id)?.fields.format;
+  if (fmt === "Bouteille alu" || fmt === "Autre")
+    return Response.json(
+      { error: `Habillage impossible pour le format « ${fmt} » : le déroulé ne fonctionne que sur une canette (cylindre droit en alu imprimé). Pour un verre, une bouteille ou un objet de collection, ajoutez simplement des photos. Si c'est bien une canette, corrigez le champ « Format » de la fiche.` },
+      { status: 422 },
+    );
   const st = getLabel(id).status;
   if (st === "queued" || st === "processing") return Response.json({ error: "Un traitement est déjà en cours." }, { status: 409 });
   if (!req.body) return Response.json({ error: "Vidéo manquante" }, { status: 400 });
