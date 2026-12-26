@@ -18,7 +18,7 @@ const SCALE = "scale='if(gt(iw,ih),-2,min(1080,iw))':'if(gt(iw,ih),min(1080,ih),
 
 // tous les habillages ont la même largeur : collection homogène
 // et les mêmes proportions (hauteur imprimée / tour d'une canette 33 cl)
-const OUT_W = 1600, OUT_H = 1248;
+const OUT_W = 1600;
 const say = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 
 function run(args, input) {
@@ -66,7 +66,8 @@ function decode(video, W, H, onFrame) {
 }
 
 async function main() {
-  const [video, out] = process.argv.slice(2);
+  const [video, out, ratioArg] = process.argv.slice(2);
+  const ratio = Number(ratioArg) > 0 ? Number(ratioArg) : null;
   if (!video || !out) throw new Error("usage : unwrap.mjs <video> <sortie.jpg>");
   const steps = 10; // une étape par lecture de la vidéo
   let step = 0;
@@ -93,7 +94,7 @@ async function main() {
   const geo = est.geo;
   geo.Sx = Sx;
   say({ progress: (step + 1) / steps, step: "Mesure du tour complet" });
-  const P = findTurn(Sx, centers, track.Hl, track.Rsil);
+  const P = findTurn(Sx, centers, track.Hl, track.Rsil, ratio);
   // grossissement au centre dû à la perspective → distance du téléphone
   const rho = P / (2 * Math.PI) / track.Rsil;
   geo.Rmag = P / (2 * Math.PI);
@@ -114,8 +115,9 @@ async function main() {
     pano = acc.result();
   }
   const { img, width, height } = finish(pano, track.Hl, P);
-  await run(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${width}x${height}`, "-i", "pipe:0", "-vf", `scale=${OUT_W}:${OUT_H}:flags=lanczos`, "-q:v", "2", out], Buffer.from(img.buffer));
-  say({ done: { width: OUT_W, height: OUT_H } });
+  const outH = 2 * Math.round((height * OUT_W) / width / 2);
+  await run(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${width}x${height}`, "-i", "pipe:0", "-vf", `scale=${OUT_W}:${outH}:flags=lanczos`, "-q:v", "2", out], Buffer.from(img.buffer));
+  say({ done: { width: OUT_W, height: outH } });
 }
 
 main().catch((e) => {

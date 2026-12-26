@@ -11,7 +11,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
  * L'habillage déroulé est posé en entier sur la partie droite de la canette
  * (rien n'est écrasé dans les arrondis du haut et du bas).
  */
-export function Can3D({ labelUrl, aspect }: { labelUrl: string; aspect: number }) {
+export function Can3D({ labelUrl, aspect, diameter }: { labelUrl: string; aspect: number; diameter: number }) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -31,8 +31,11 @@ export function Can3D({ labelUrl, aspect }: { labelUrl: string; aspect: number }
     scene.environment = envTex;
 
     // ---------- dimensions (mm) ----------
-    const R = 29;
-    const LH = aspect * 2 * Math.PI * R;  // hauteur de l'étiquette
+    // modèle construit pour un corps de 58 mm puis mis à l'échelle (largeur) du vrai format ;
+    // la hauteur imprimée suit l'habillage : aucune déformation
+    const R = 29, sc = diameter / 2 / R;
+    const LHm = aspect * Math.PI * diameter; // hauteur réelle de l'impression (mm)
+    const LH = LHm;
     const yB0 = 9;                        // début de la partie droite
     const yL0 = yB0 + 0.5, yL1 = yL0 + LH; // étiquette entièrement sur la partie droite
     const yB1 = yL1 + 0.5;                // fin de la partie droite
@@ -70,10 +73,19 @@ export function Can3D({ labelUrl, aspect }: { labelUrl: string; aspect: number }
       }
       return out;
     };
+    const can = new THREE.Group();
+    can.scale.set(sc, 1, sc);
+    scene.add(can);
+    let printMat: THREE.Material | null = null;
     const lathe = (pts: P[], mat: THREE.Material, seg = 160) => {
       const g = track(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg));
+      if (mat === printMat) {
+        // l'impression continue sur l'épaule et l'arrondi du bas (comme une vraie canette)
+        const uv = g.attributes.uv, pos = g.attributes.position;
+        for (let i = 0; i < uv.count; i++) uv.setY(i, (pos.getY(i) - yL0) / LHm);
+      }
       const m = new THREE.Mesh(g, mat);
-      scene.add(m);
+      can.add(m);
       return m;
     };
 
@@ -84,24 +96,20 @@ export function Can3D({ labelUrl, aspect }: { labelUrl: string; aspect: number }
       t.needsUpdate = true;
     }));
     const bodyMat = track(new THREE.MeshPhysicalMaterial({ map: tex, metalness: 0.12, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12 }));
-    {
-      const g = track(new THREE.LatheGeometry([new THREE.Vector2(R, yL0), new THREE.Vector2(R, yL1)], 200));
-      const uv = g.attributes.uv, pos = g.attributes.position;
-      for (let i = 0; i < uv.count; i++) uv.setY(i, (pos.getY(i) - yL0) / LH);
-      scene.add(new THREE.Mesh(g, bodyMat));
-    }
-    // fines bandes alu au-dessus et au-dessous de l'étiquette, puis épaule
-    lathe([[R, yB0], [R, yL0]], alu);
+    printMat = bodyMat;
+    lathe([[R, yL0], [R, yL1]], bodyMat, 200);
+    // au-delà de l'habillage, le bord de l'impression est prolongé : pas de bande grise
+    lathe([[R, yB0], [R, yL0]], bodyMat, 200);
     lathe([[R, yL1], [R, yB1], ...curve([R, yB1], [R, yB1 + 5], [27.6, yB1 + 8.5]).slice(1),
-      ...curve([27.6, yB1 + 8.5], [rNeck - 0.4, yNeck - 2], [rNeck, yNeck - 0.5]).slice(1)], alu);
+      ...curve([27.6, yB1 + 8.5], [rNeck - 0.4, yNeck - 2], [rNeck, yNeck - 0.5]).slice(1)], bodyMat, 200);
 
     // ---------- fond : bord, anneau d'appui, dôme ----------
     lathe([
       ...curve([20.5, 3.5], [21.2, 0], [22.6, 0], 8),
       ...curve([22.6, 0], [24.5, 0], [25.2, 1.6], 8).slice(1),
       ...curve([25.2, 1.6], [27, 3.2], [27.8, 6], 10).slice(1),
-      ...curve([27.8, 6], [29, 7.5], [R, yB0], 6).slice(1),
     ], aluDark);
+    lathe(curve([27.8, 6], [29, 7.5], [R, yB0], 6), bodyMat, 200);
     lathe([...curve([0, 11], [12, 11], [18.5, 8], 14), ...curve([18.5, 8], [20.6, 6.5], [20.5, 3.5], 8).slice(1)].reverse(), aluDark);
 
     // ---------- dessus : bourrelet, paroi, rainure, panneau ----------
@@ -131,7 +139,7 @@ export function Can3D({ labelUrl, aspect }: { labelUrl: string; aspect: number }
       const bump = track(new THREE.CanvasTexture(cv));
       const g = track(new THREE.CircleGeometry(17, 96)); g.rotateX(-Math.PI / 2);
       const m = new THREE.Mesh(g, track(new THREE.MeshPhysicalMaterial({ color: 0xdcdee3, metalness: 1, roughness: 0.25, bumpMap: bump, bumpScale: 1.2 })));
-      m.position.y = yLid + 0.47; scene.add(m);
+      m.position.y = yLid + 0.47; can.add(m);
     }
 
     // ---------- languette ----------
@@ -149,9 +157,9 @@ export function Can3D({ labelUrl, aspect }: { labelUrl: string; aspect: number }
       for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setY(i, p.getY(i) + 0.012 * z * z * (z > 0 ? 1 : 0.4)); }
       g.computeVertexNormals();
       const tab = new THREE.Mesh(g, track(new THREE.MeshPhysicalMaterial({ color: 0xc9ccd2, metalness: 1, roughness: 0.18 })));
-      tab.position.set(0, yLid + 1.6, 0); tab.rotation.y = Math.PI; scene.add(tab);
+      tab.position.set(0, yLid + 1.6, 0); tab.rotation.y = Math.PI; can.add(tab);
       const rg = track(new THREE.SphereGeometry(1.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2));
-      const rivet = new THREE.Mesh(rg, alu); rivet.scale.y = 0.6; rivet.position.set(0, yLid + 2.1, 0); scene.add(rivet);
+      const rivet = new THREE.Mesh(rg, alu); rivet.scale.y = 0.6; rivet.position.set(0, yLid + 2.1, 0); can.add(rivet);
     }
 
     // ---------- ombre de contact + lumières ----------

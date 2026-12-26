@@ -414,7 +414,7 @@ export function makeShiftEstimator(W, H, track) {
  */
 export const LABEL_RATIO = 0.79;
 
-export function findTurn(Sx, centers, Hl, Rsil) {
+export function findTurn(Sx, centers, Hl, Rsil, ratio = null) {
   // la canette peut tourner dans un sens ou dans l'autre : on part du minimum
   const { E, rows: nr, data } = centers, ns = 2 * E + 1;
   let mn = Infinity, mx = -Infinity;
@@ -445,8 +445,10 @@ export function findTurn(Sx, centers, Hl, Rsil) {
   while (x1 > 0 && ws[x1] < 0.2 * wmax) x1--;
   const total = x1 - x0;
   const circ0 = 2 * Math.PI * Rsil;
-  const expected = Hl / LABEL_RATIO;
-  const lo = Math.round(Math.max(0.85 * circ0, 0.9 * expected)), hiMax = Math.round(Math.min(1.35 * circ0, 1.1 * expected));
+  // format connu : tour forcé autour de Hl / ratio ; sinon, d'après la largeur de la canette
+  const expected = ratio ? Hl / ratio : circ0;
+  const tol = ratio ? 0.12 : 0.35;
+  const lo = Math.round(Math.max(0.85 * circ0, (1 - tol) * expected)), hiMax = Math.round(Math.min(1.35 * circ0, (1 + tol) * expected));
   if (hiMax <= lo) throw new UnwrapError("Les proportions de la canette ne correspondent pas : cadrer la canette entière, debout, bien de face.");
   if (total < lo + 10) throw new UnwrapError("La vidéo ne montre pas un tour complet de la canette : filmer au moins un tour et quart.");
   const r0 = Math.round(0.04 * nr), r1 = Math.round(0.96 * nr);

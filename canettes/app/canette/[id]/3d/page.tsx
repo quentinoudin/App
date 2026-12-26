@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Can3D } from "@/components/Can3D";
 import { getCan } from "@/lib/db";
+import { formatFor, formatFromLabel } from "@/lib/canFormats";
 import { mediaUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,11 @@ export default async function Can3DPage({ params }: { params: Promise<{ id: stri
       </header>
       {label.status === "done" && label.file && label.width && label.height ? (
         <>
-          <Can3D labelUrl={mediaUrl(label.file)!} aspect={label.height / label.width} />
+          <Can3D
+            labelUrl={mediaUrl(label.file)!}
+            aspect={label.height / label.width}
+            diameter={(formatFor(can.fields.format, can.fields.volume_ml) ?? formatFromLabel(label.height / label.width)).diameter}
+          />
           <p className="hint3d">Glisser : tourner · Pincer : zoomer · Double-tap : rotation auto</p>
         </>
       ) : (

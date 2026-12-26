@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { setLabel } from "./db";
+import { getCan, setLabel } from "./db";
+import { formatFor } from "./canFormats";
 import { MEDIA_DIR } from "./storage";
 
 /**
@@ -61,7 +62,9 @@ function runJob({ canId, version }: Job): Promise<void> {
     const out = path.join(MEDIA_DIR, rel);
     const script = path.join(/*turbopackIgnore: true*/ process.cwd(), "scripts", "habillage", "unwrap.mjs");
     setLabel(canId, { status: "processing", progress: 0, step: "Démarrage" });
-    const child = spawn(process.execPath, [script, videoPath(canId), out], {
+    const can = getCan(canId);
+    const fmt = can ? formatFor(can.fields.format, can.fields.volume_ml) : null;
+    const child = spawn(process.execPath, [script, videoPath(canId), out, ...(fmt ? [String(fmt.ratio)] : [])], {
       env: { ...process.env, FFMPEG_PATH: ffmpegPath() },
       stdio: ["ignore", "pipe", "pipe"],
     });
