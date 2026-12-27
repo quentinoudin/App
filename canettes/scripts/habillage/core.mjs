@@ -323,6 +323,10 @@ export function analyseTrack(col, bc, ext, W, H, n) {
     RA[t] = (A.R[t] - A.L[t]) / 2; RB[t] = (B.R[t] - B.L[t]) / 2;
   }
   const Rsil = median([...RA, ...RB]);
+  const rA = median(Array.from(RA)), rB = median(Array.from(RB)), taper = Math.abs(rA - rB) / Math.max(rA, rB);
+  if (taper > 0.36)
+    throw new UnwrapError(`Ce n'est pas une canette : la largeur de l'objet change de ${Math.round(100 * taper)} % entre le haut et le bas (une canette est un cylindre droit, moins de 30 %). Le déroulé ne fonctionne que sur les canettes ; pour une bouteille, un verre ou un objet de collection, ajoutez simplement des photos.`);
+  if (process.env.UNWRAP_DEBUG) console.error("shape", JSON.stringify({ rA: Math.round(rA), rB: Math.round(rB), taper: +taper.toFixed(3), inlA: +A.inl.toFixed(2), inlB: +B.inl.toFixed(2), W }));
   if (!(Rsil > 0.1 * W && Rsil < 0.49 * W) || A.inl < 0.5 || B.inl < 0.5)
     throw new UnwrapError(`Bords de la canette non détectés : largeur trouvée ${Math.round((200 * Rsil) / W)} % de l'image (attendu entre 20 et 98 %), bords fiables ${Math.round(100 * Math.min(A.inl, B.inl))} % du temps (il faut 50 %). Causes possibles : l'objet ne tourne pas, objet transparent ou très brillant (verre, miroir), fond de la même couleur que la canette, ou canette coupée par le bord de l'image. Solution : fond uni contrastant, éclairage doux sans reflet, canette entière et centrée.`);
 
@@ -374,34 +378,56 @@ export function makeShiftEstimator(W, H, track) {
   const rows = range(Math.round(0.074 * Hl), Math.round(0.926 * Hl), Math.max(2, Math.round(Hl / 260)));
   const dmax = Math.max(8, Math.round(0.1 * R));
   const ns = band.length, nr = rows.length;
-  const prev = new Float32Array(nr * ns), cur = new Float32Array(nr * ns);
+  const cur = new Float32Array(nr * ns);
   const S = [], centers = [];
-  let i = 0, have = false;
+  // décalage mesuré entre chaque image et la précédente (refs[0])
+  const LMAX = 1, refs = [];
+  let i = 0;
   const E = 4, csg = range(-E, E), crow = range(0, Hl - 1, 2);
   return {
     geo,
     add(frame) {
-      if (have) {
+      if (refs.length) {
+        const n = S.length;
+        const L = 1;
+        const base = S[n - L];
+        const pred = n >= 2 ? S[n - 1] + (S[n - 1] - S[n - 2]) - base : S[n - 1] - base;
+        const ref = refs[L - 1], c0 = Math.round(pred);
         const errs = [];
-        for (let d = -dmax; d <= dmax; d++) {
+        for (let d = c0 - dmax; d <= c0 + dmax; d++) {
           const { xs, ys } = geo.coords(i, band.map((s) => s - d), rows);
           sample(frame, W, H, xs, ys, ns, true, cur);
-          let e = 0; for (let k = 0; k < cur.length; k++) e += Math.abs(cur[k] - prev[k]);
+          let e = 0; for (let k = 0; k < cur.length; k++) e += Math.abs(cur[k] - ref[k]);
           errs.push(e / cur.length);
         }
         let k = 0; for (let j = 1; j < errs.length; j++) if (errs[j] < errs[k]) k = j;
-        S.push(S[S.length - 1] + (k - dmax) + subpixelMin(errs, k));
+        S.push(base + (c0 - dmax + k) + subpixelMin(errs, k));
       } else S.push(0);
       const { xs, ys } = geo.coords(i, band, rows);
-      sample(frame, W, H, xs, ys, ns, true, prev);
-      have = true;
+      const mine = new Float32Array(nr * ns);
+      sample(frame, W, H, xs, ys, ns, true, mine);
+      refs.unshift(mine);
+      if (refs.length > LMAX) refs.pop();
       // bande autour de l'axe (pour mesurer la longueur d'un tour)
       const c = geo.coords(i, csg, crow);
       centers.push(sample(frame, W, H, c.xs, c.ys, csg.length, true, new Float32Array(crow.length * csg.length)));
       i++;
     },
     finish() {
-      const Sx = Float64Array.from(S);
+      // Un plateau tournant garde une vitesse régulière : un ralentissement ou une
+      // accélération brutale est une erreur de mesure (reflets fixes sur les parties
+      // argentées, zones unies). On remplace ces vitesses par la vitesse locale typique.
+      const v = S.map((x, k) => (k ? x - S[k - 1] : 0));
+      const vs = medianFilter(v, 15); // vitesse lissée sur une demi-seconde
+      const vg = median(Array.from(vs).filter((x) => Math.abs(x) > 0.3)); // vitesse du plateau
+      const good = Array.from(vs, (x) => Number.isFinite(vg) && x * Math.sign(vg) > 0.6 * Math.abs(vg) && x * Math.sign(vg) < 1.6 * Math.abs(vg));
+      let g0 = good.indexOf(true), g1 = good.lastIndexOf(true);
+      if (g0 < 0) { g0 = 0; g1 = -1; }
+      // entre le premier et le dernier passage à vitesse normale, le plateau ne
+      // s'arrête pas : les vitesses aberrantes sont remplacées par celle du plateau
+      const Sx = new Float64Array(S.length);
+      for (let k = 1; k < S.length; k++) Sx[k] = Sx[k - 1] + (k > g0 && k < g1 && !good[k] ? vg : v[k]);
+      if (process.env.UNWRAP_DEBUG) console.error("track", JSON.stringify({ R: Math.round(R), Hl, T: Math.round(track.T), S: Array.from(Sx).filter((_, k) => k % 30 === 0).map(Math.round) }));
       const total = Sx[Sx.length - 1];
       if (Math.abs(total) < 0.5 * R) throw new UnwrapError(`La canette ne tourne presque pas : rotation mesurée ${fr(Math.abs(total) / (2 * Math.PI * R))} tour. Causes possibles : plateau tournant à l'arrêt, objet sans motif imprimé (verre transparent, alu nu) que le suivi ne peut pas accrocher, ou vidéo floue. Solution : vérifiez que le plateau tourne et filmez au moins un tour et quart.`);
       return { Sx, centers: { E, rows: crow.length, data: centers } };
@@ -443,9 +469,11 @@ export function findTurn(Sx, centers, Hl, Rsil, ratio = null) {
     } }
   // colonnes réellement couvertes
   let x0 = 0, x1 = Wp - 1;
-  const wmax = Math.max(...ws);
-  while (x0 < Wp && ws[x0] < 0.2 * wmax) x0++;
-  while (x1 > 0 && ws[x1] < 0.2 * wmax) x1--;
+  // seuil relatif à la couverture typique (pas au maximum : quand le plateau
+  // démarre ou s'arrête, beaucoup d'images s'empilent au même endroit)
+  const wref = median(Array.from(ws).filter((w) => w > 0));
+  while (x0 < Wp && ws[x0] < 0.2 * wref) x0++;
+  while (x1 > 0 && ws[x1] < 0.2 * wref) x1--;
   const total = x1 - x0;
   const circ0 = 2 * Math.PI * Rsil;
   // format connu : tour forcé autour de Hl / ratio ; sinon, d'après la largeur de la canette
@@ -454,7 +482,7 @@ export function findTurn(Sx, centers, Hl, Rsil, ratio = null) {
   const lo = Math.round(Math.max(0.85 * circ0, (1 - tol) * expected)), hiMax = Math.round(Math.min(1.35 * circ0, (1 + tol) * expected));
   if (hiMax <= lo && ratio) return findTurn(Sx, centers, Hl, Rsil, null); // format de la fiche incohérent : on l'ignore
   if (hiMax <= lo) throw new UnwrapError(`Proportions incompatibles avec le format indiqué sur la fiche : la hauteur imprimée mesurée donnerait un tour de ${Math.round(expected)} px, alors que la largeur de l'objet donne ${Math.round(circ0)} px. Causes possibles : le champ « Format » / « Volume » de la fiche est faux, ou ce n'est pas une canette (verre, bouteille). Solution : corrigez le format sur la fiche ou videz-le, puis relancez.`);
-  if (total < lo + 10) throw new UnwrapError(`Tour incomplet : la vidéo montre ${fr(total / expected)} tour de l'objet, il en faut au moins ${fr(lo / expected + 0.02)}. Causes possibles : vidéo arrêtée trop tôt, plateau trop lent, ou format de la fiche faux (un format trop grand fait croire à un tour plus long). Solution : filmez un tour et quart complet, et vérifiez le champ « Format ».`);
+  if (total < lo + 10) throw new UnwrapError(`Tour incomplet : la vidéo montre ${fr(total / expected)} tour de l'objet, il en faut au moins ${fr(lo / expected + 0.02)}. Causes possibles : ce n'est pas une canette (bouteille, verre, boîte : le déroulé ne marche que sur les canettes, ajoutez plutôt des photos), vidéo arrêtée trop tôt, ou format de la fiche faux. Solution pour une canette : filmez un tour et quart complet et vérifiez le champ « Format ».`);
   const r0 = Math.round(0.04 * nr), r1 = Math.round(0.96 * nr);
   const colBlock = (x, win) => { const o = new Float32Array((r1 - r0) * win); let i = 0; for (let r = r0; r < r1; r++) for (let k = 0; k < win; k++) o[i++] = acc[r * Wp + x + k]; return o; };
   // Pour plusieurs positions de départ, meilleure longueur de tour ; on garde la médiane des mesures fiables.

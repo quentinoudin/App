@@ -1,16 +1,16 @@
 /**
  * Formats standard des canettes vendues en France (dimensions du corps, en mm).
  * ratio = hauteur imprimée / tour complet, sert à couper l'habillage pile sur un tour.
- * Mesuré sur la 33 cl sleek (0,79) ; les autres en sont déduits par la géométrie.
+ * Mesuré sur des vidéos réelles : 33 cl sleek (4 canettes) et 50 cl ; les autres sont estimés.
  */
 export type CanFormat = { key: string; name: string; diameter: number; height: number; ratio: number };
 
 export const CAN_FORMATS: CanFormat[] = [
   { key: "std330", name: "33 cl standard", diameter: 66, height: 115, ratio: 0.52 },
-  { key: "sleek330", name: "33 cl sleek", diameter: 58, height: 146, ratio: 0.79 },
+  { key: "sleek330", name: "33 cl sleek", diameter: 58, height: 146, ratio: 0.76 },
   { key: "slim250", name: "25 cl slim", diameter: 53, height: 134, ratio: 0.78 },
   { key: "mini150", name: "15 cl mini", diameter: 53, height: 92, ratio: 0.5 },
-  { key: "std500", name: "50 cl", diameter: 66, height: 168, ratio: 0.82 },
+  { key: "std500", name: "50 cl", diameter: 66, height: 168, ratio: 0.68 },
 ];
 
 /** Format d'après la fiche (format + volume) ; null si on ne sait pas. */
